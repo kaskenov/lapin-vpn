@@ -207,3 +207,7 @@ sudo rm /usr/local/bin/lapin
 rm -rf ~/.config/lapin
 sudo rm -f /etc/pam.d/sudo_local          # if you enabled Touch ID for sudo and want it off
 ```
+
+## License
+
+MIT. See [LICENSE](LICENSE).
