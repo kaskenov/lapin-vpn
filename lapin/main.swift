@@ -1,6 +1,9 @@
 import Foundation
 import Security
 
+/// The release version; bump it together with the git tag.
+let version = "0.1.0"
+
 // MARK: - Configuration
 
 /// A VPN profile loaded from `~/.config/lapin/<profile>.json`.
@@ -621,6 +624,7 @@ func printUsage() {
       lapin list                    Show all profiles and whether a password is saved
       lapin remove <profile>        Delete the profile and its saved password
       lapin help, -h, --help        Show this help
+      lapin --version, -v           Show the version
 
     [profile] defaults to "default". Profiles live in ~/.config/lapin/.
     Run lapin without sudo; it calls sudo for openconnect itself.
@@ -646,6 +650,9 @@ func run() -> Int32 {
         switch arguments.first {
         case "help", "-h", "--help":
             printUsage()
+            return 0
+        case "--version", "-v":
+            print("lapin \(version)")
             return 0
         case "connect":
             let name = try profileArgument(from: commandArguments) ?? "default"

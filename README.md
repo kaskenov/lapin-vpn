@@ -100,6 +100,7 @@ Run it **without** `sudo`. It asks for your Mac password when it starts `opencon
 | `lapin list` | Show all profiles, whether a password is saved, and which are connected |
 | `lapin remove <profile>` | Delete the profile and its saved password (asks first; refused while connected) |
 | `lapin help`, `-h`, `--help` | Show help |
+| `lapin --version`, `-v` | Show the version |
 
 `[profile]` defaults to `default`. The command names (`connect`, `create`, `edit`, `password`, `list`, `remove`, `help`) can't be used as profile names.
 
