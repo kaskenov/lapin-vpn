@@ -44,6 +44,15 @@ xcodebuild -project lapin.xcodeproj -scheme lapin -configuration Release \
   -destination 'platform=macOS,arch=arm64' -derivedDataPath build
 ```
 
+Or with Swift Package Manager, which only needs the Command Line Tools (`xcode-select --install`), not full Xcode:
+
+```sh
+cd path/to/lapin
+swift build -c release    # binary: .build/release/lapin
+```
+
+If you build this way, copy `.build/release/lapin` in the next step instead.
+
 ### 3. Install the binary
 
 ```sh
