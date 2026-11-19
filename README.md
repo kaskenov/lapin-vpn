@@ -251,6 +251,36 @@ This applies to every `sudo` command, not only lapin. Touch ID is unavailable ov
 
 > **Don't use a `NOPASSWD` sudoers rule for `openconnect`.** `openconnect -s` runs any script as root, and `/opt/homebrew/bin` is writable by your user. So such a rule lets any program running as you get root without a password.
 
+## Releasing
+
+The version lives in **`VERSION`** at the repo root. `lapin --version` reads **`lapin/Version.swift`**, which `scripts/embed-version.sh` generates:
+
+- On a **tagged** commit (`v0.1.0`), the displayed version is exactly what is in `VERSION` (e.g. `0.1.0`).
+- Between releases it is `X.Y.Z-dev+<git-short-sha>` so local builds are easy to tell apart.
+
+After cloning or changing `VERSION`, run:
+
+```sh
+./scripts/embed-version.sh
+swift build -c release
+```
+
+### Next release
+
+1. Add notes under `## [Unreleased]` in `CHANGELOG.md`.
+2. Run `scripts/bump.sh patch` (or `minor` / `major`).
+3. `git push && git push origin vX.Y.Z`.
+
+The first release is already `0.1.0` in `VERSION`; tag it without bumping:
+
+```sh
+./scripts/embed-version.sh    # optional; on v0.1.0 tag, output is 0.1.0
+git tag v0.1.0
+git push origin v0.1.0
+```
+
+Use `scripts/bump.sh --no-commit` / `--no-tag` to preview changes only.
+
 ## Uninstall
 
 ```sh

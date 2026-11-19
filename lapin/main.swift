@@ -1,9 +1,6 @@
 import Foundation
 import Security
 
-/// The release version; bump it together with the git tag.
-let version = "0.1.0"
-
 // MARK: - Configuration
 
 /// A VPN profile loaded from `~/.config/lapin/<profile>.json`.
@@ -956,7 +953,7 @@ func run() -> Int32 {
             printUsage()
             return 0
         case "--version", "-v":
-            print("lapin \(version)")
+            print("lapin \(LapinVersion.current)")
             return 0
         case "connect":
             let name = try profileArgument(from: commandArguments) ?? "default"
