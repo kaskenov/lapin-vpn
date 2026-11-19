@@ -107,6 +107,7 @@ Run it **without** `sudo`. It asks for your Mac password when it starts `opencon
 | `lapin edit [profile]` | Open an existing profile in the editor |
 | `lapin password [profile]` | Save the profile's VPN password in the keychain |
 | `lapin list` | Show all profiles, whether a password is saved, and which are connected |
+| `lapin doctor` | Check Homebrew tools, sudo, profiles, keychain passwords, and overlapping routes or hosts |
 | `lapin remove <profile>` | Delete the profile and its saved password (asks first; refused while connected) |
 | `lapin help`, `-h`, `--help` | Show help |
 | `lapin --version`, `-v` | Show the version |
@@ -187,7 +188,8 @@ Other limitations:
 | `run without sudo` | Run `lapin …` without `sudo`. It calls `sudo` itself. |
 | `Profile 'x' not found` | `lapin create x`, or check `lapin list`. |
 | `No saved password for 'x'` | `lapin password x`. If you changed `keychainService`/`keychainAccount`, save the password again. |
-| A dialog says "lapin wants to use your confidential information…" | Click **Always Allow**. After a rebuild it may ask again; if it keeps failing, run `lapin password x` again. |
+| A dialog says "lapin wants to use your confidential information…" | This is the **login keychain**, not `sudo`. Enter your **Mac login** password and click **Always Allow** on the `lapin` binary you actually run (e.g. `/usr/local/bin/lapin`). Rebuilds change the binary and may ask again—use a stable Release install or Developer ID signing. |
+| `sudo: unable to initialize PAM: No such file or directory` | `/etc/pam.d/sudo_local` points at a PAM module that is missing (often `pam_reattach`). Run `brew install pam-reattach` and check `ls /opt/homebrew/lib/pam/pam_reattach.so`, or edit `sudo_local` to only use `pam_tid.so`. |
 | `Not executable: /opt/homebrew/bin/…` | `brew install openconnect vpn-slice`, or set `openconnectPath`/`vpnSlicePath`. |
 | `Server asked us to submit HIP report`, then `Cookie was rejected by server` | The gateway wants a HIP report. `gp` profiles send one by default; check that `hipReport` isn't `""` and the script exists. |
 | Login fails, or the gateway wants MFA/SAML | `lapin` only supports username/password login (`--passwd-on-stdin`). |
@@ -198,13 +200,54 @@ Other limitations:
 
 ### Optional: use Touch ID instead of typing your Mac password
 
-`openconnect` needs root, so `sudo` always asks for permission, but it can accept your fingerprint instead of your password. macOS ships a template for this, and the file it creates survives system updates:
+`lapin` runs `openconnect` through `sudo`, so macOS must approve becoming root. Touch ID can replace typing your Mac password for that step. This is separate from the **keychain** dialog that appears when lapin reads the **VPN** password you saved with `lapin password`.
+
+On macOS 14+, edit **`/etc/pam.d/sudo_local`** (included from `/etc/pam.d/sudo`; survives most system updates). If the file does not exist yet:
+
+```sh
+sudo cp /etc/pam.d/sudo_local.template /etc/pam.d/sudo_local
+sudo nano /etc/pam.d/sudo_local
+```
+
+#### Terminal.app only
+
+Uncomment the `pam_tid` line (remove the leading `#`):
+
+```text
+auth       sufficient     pam_tid.so
+```
+
+Or in one command:
 
 ```sh
 sed 's/^#auth/auth/' /etc/pam.d/sudo_local.template | sudo tee /etc/pam.d/sudo_local
 ```
 
-This applies to every `sudo` command, not just lapin. It falls back to your password over SSH, when the lid is closed, and in `tmux`/`screen` unless you also install [`pam-reattach`](https://github.com/fabianishere/pam_reattach). To undo it: `sudo rm /etc/pam.d/sudo_local`.
+Test: `sudo -k` then `sudo whoami` — you should get a Touch ID prompt.
+
+#### Cursor, Xcode integrated terminal, tmux, or screen
+
+Those environments are not attached to the GUI session Touch ID needs. Install **[`pam-reattach`](https://github.com/fabianishere/pam_reattach) first** (do not add the line to `sudo_local` until this file exists):
+
+```sh
+brew install pam-reattach
+ls /opt/homebrew/lib/pam/pam_reattach.so
+```
+
+Then put **both** lines in `/etc/pam.d/sudo_local` in this order (`pam_reattach` above `pam_tid`):
+
+```text
+auth       optional       /opt/homebrew/lib/pam/pam_reattach.so
+auth       sufficient     pam_tid.so
+```
+
+Test again: `sudo -k` then `sudo whoami`, then `lapin <profile>`.
+
+> **If `sudo` breaks** with `unable to initialize PAM: No such file or directory`, a line in `sudo_local` references a missing `.so` file. Install the package (e.g. `brew install pam-reattach`) or edit `sudo_local` back to only `pam_tid.so`. While `sudo` is broken, fixing the file may require Recovery Mode if macOS refuses to overwrite `/etc/pam.d/` from a script.
+
+`lapin doctor` reads `/etc/pam.d/sudo_local` and warns if a PAM module path (e.g. `pam_reattach`) is missing.
+
+This applies to every `sudo` command, not only lapin. Touch ID is unavailable over SSH, with the lid closed, and without `pam_reattach` in detached terminals—it falls back to your password. To disable Touch ID for sudo: `sudo rm /etc/pam.d/sudo_local`.
 
 > **Don't use a `NOPASSWD` sudoers rule for `openconnect`.** `openconnect -s` runs any script as root, and `/opt/homebrew/bin` is writable by your user. So such a rule lets any program running as you get root without a password.
 
