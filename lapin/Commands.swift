@@ -1,0 +1,92 @@
+import Foundation
+
+/// Writes a new profile from the template, then opens it for editing.
+func createProfile(named name: String) throws -> Int32 {
+    let url = try profileURL(named: name)
+    guard !FileManager.default.fileExists(atPath: url.path) else {
+        throw LapinError("Profile '\(name)' already exists. Change it with 'lapin edit \(name)'.")
+    }
+    try FileManager.default.createDirectory(at: configDirectory, withIntermediateDirectories: true)
+    try Data(profileTemplate(named: name).utf8).write(to: url, options: .withoutOverwriting)
+    print("Created \(url.path) from template.")
+
+    let status = try editProfile(named: name)
+    if status == 0 {
+        print("Next: save the VPN password with 'lapin password \(name)'.")
+    }
+    return status
+}
+
+/// Opens an existing profile in `$EDITOR` (falling back to nano), then validates it.
+func editProfile(named name: String) throws -> Int32 {
+    let url = try profileURL(named: name)
+    guard FileManager.default.fileExists(atPath: url.path) else {
+        throw LapinError("Profile '\(name)' not found. Create it with 'lapin create \(name)'.")
+    }
+
+    let environmentEditor = ProcessInfo.processInfo.environment["EDITOR"] ?? ""
+    let editor = environmentEditor.isEmpty ? "nano" : environmentEditor
+
+    // Run through the shell so EDITOR values with arguments (e.g. "code -w") work; the path is passed as $1.
+    let pid = try spawn("/bin/sh", ["-c", "\(editor) \"$1\"", "sh", url.path])
+    let status = waitForExit(pid)
+    guard status == 0 else { return status }
+
+    do {
+        _ = try loadProfile(named: name)
+    } catch {
+        fputs("lapin: warning: \(error)\n", stderr)
+    }
+    return 0
+}
+
+func listProfiles() -> Int32 {
+    let names = profileNames()
+    guard !names.isEmpty else {
+        print("No profiles yet. Create one with 'lapin create <profile>'.")
+        return 0
+    }
+    let width = names.map(\.count).max() ?? 0
+    for name in names {
+        let padded = name.padding(toLength: width, withPad: " ", startingAt: 0)
+        do {
+            let profile = try loadProfile(named: name)
+            let mark = hasPassword(for: profile) ? "✓" : "✗ no password"
+            let state = isConnected(named: name) ? "  ● connected" : ""
+            print("  \(padded)  \(profile.host)  \(mark)\(state)")
+        } catch {
+            print("  \(padded)  invalid: \(error)")
+        }
+    }
+    return 0
+}
+
+/// Deletes the profile file and its keychain password after confirmation.
+func removeProfile(named name: String) throws -> Int32 {
+    let url = try profileURL(named: name)
+    guard FileManager.default.fileExists(atPath: url.path) else {
+        throw LapinError("Profile '\(name)' not found.")
+    }
+    guard !isConnected(named: name) else {
+        throw LapinError("Profile '\(name)' is connected. Disconnect it (Ctrl+C in its terminal) first.")
+    }
+    // A broken profile can still be removed; only the keychain cleanup needs it to parse.
+    let profile = try? loadProfile(named: name)
+
+    print("Remove profile '\(name)' and its saved password? [y/N] ", terminator: "")
+    fflush(stdout)
+    guard let answer = readLine()?.lowercased(), answer == "y" || answer == "yes" else {
+        print("Cancelled.")
+        return 1
+    }
+
+    if let profile {
+        try deletePassword(for: profile)
+    } else {
+        fputs("lapin: warning: profile is invalid, so its keychain password (if any) was left in place.\n", stderr)
+    }
+    try FileManager.default.removeItem(at: url)
+    try? FileManager.default.removeItem(at: lockURL(named: name))
+    print("Removed '\(name)'.")
+    return 0
+}
