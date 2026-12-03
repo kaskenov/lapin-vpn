@@ -7,6 +7,16 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+
+### Added
+
+- Swift Testing unit tests (`swift test`): Network, profiles, shell quoting, doctor helpers.
+
+### Changed
+
+- Split `main.swift` into focused source files under `lapin/`.
+
+## [0.1.1] - 2026-12-03
 ## [0.1.0] - 2026-11-19
 
 ### Added
