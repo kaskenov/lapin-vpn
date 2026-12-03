@@ -49,6 +49,7 @@ Or with Swift Package Manager, which only needs the Command Line Tools (`xcode-s
 ```sh
 cd path/to/lapin
 swift build -c release    # binary: .build/release/lapin
+swift test                # unit tests (Swift Testing)
 ```
 
 If you build this way, copy `.build/release/lapin` in the next step instead.

@@ -10,5 +10,6 @@ let package = Package(
     targets: [
         // Same sources as the Xcode project; Security comes in through `import Security`.
         .executableTarget(name: "lapin", path: "lapin"),
+        .testTarget(name: "lapinTests", dependencies: ["lapin"], path: "Tests/lapinTests"),
     ]
 )
