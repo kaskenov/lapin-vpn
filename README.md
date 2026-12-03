@@ -282,6 +282,31 @@ git push origin v0.1.0
 
 Use `scripts/bump.sh --no-commit` / `--no-tag` to preview changes only.
 
+### Universal release zip (#6)
+
+For GitHub Releases and the Homebrew formula, build **arm64 + x86_64** in one binary:
+
+```sh
+./scripts/embed-version.sh
+./scripts/build-release.sh          # dev: version may show -dev+gitsha unless you are on a tag
+./scripts/build-release.sh --release # force VERSION from repo root (use on release tags)
+```
+
+Outputs (gitignored):
+
+- `dist/lapin-<version>-macos-universal.zip`
+- `dist/lapin-<version>-macos-universal.zip.sha256`
+
+Manual equivalent:
+
+```sh
+swift build -c release --arch arm64 --arch x86_64
+ditto -c -k --keepParent .build/release/lapin lapin.zip
+shasum -a 256 lapin.zip
+```
+
+The CLI targets **Apple Silicon**; a universal binary still helps Intel Macs that override Homebrew paths in the profile. New Xcode SDKs may warn that `x86_64` is deprecated for the latest macOS deployment target; the fat binary remains valid for older macOS versions.
+
 ## Uninstall
 
 ```sh

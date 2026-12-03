@@ -12,6 +12,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ### Added
 
 - Swift Testing unit tests (`swift test`): Network, profiles, shell quoting, doctor helpers.
+- `scripts/build-release.sh`: universal Release binary, zip, and SHA-256 checksum in `dist/`.
 
 ### Changed
 
