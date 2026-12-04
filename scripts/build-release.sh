@@ -1,5 +1,5 @@
 #!/bin/sh
-# Builds a universal (arm64 + x86_64) Release binary, zip, and SHA-256 checksum in dist/.
+# Builds a universal (arm64 + x86_64) Release binary, zips it with completions/, and writes the SHA-256 checksum in dist/.
 set -eu
 
 usage() {
@@ -76,10 +76,13 @@ else
     echo "build-release: unsigned (set CODESIGN_IDENTITY to sign)"
 fi
 
+rm -rf "$DIST/completions"
+cp -R "$ROOT/completions" "$DIST/completions"
+
 rm -f "$ZIP_PATH" "$CHECKSUM_PATH"
 (
     cd "$DIST"
-    zip -q -X "$ZIP_NAME" lapin
+    zip -q -X -r "$ZIP_NAME" lapin completions
 )
 
 if [ -n "${CODESIGN_IDENTITY:-}" ]; then

@@ -22,6 +22,20 @@ brew install kaskenov/tap/lapin-vpn
 
 That installs the `lapin` command, plus `openconnect` and `vpn-slice`. The binary is signed and notarized by Apple, so nothing is compiled on your Mac.
 
+### Shell completions
+
+Homebrew also installs completions for zsh, bash, and fish. Tab completes the commands, and the profile names from `~/.config/lapin/` after `lapin`, `connect`, `edit`, `password`, and `remove`.
+
+- **zsh:** works if your `~/.zshrc` adds Homebrew's functions to `fpath` before `compinit`. Oh My Zsh and most setups that run `brew shellenv` already do this. Otherwise add:
+  ```sh
+  FPATH="$(brew --prefix)/share/zsh/site-functions:${FPATH}"
+  autoload -Uz compinit && compinit
+  ```
+- **bash:** needs the `bash-completion` package loaded from your shell profile (`brew install bash-completion`, then follow its caveats).
+- **fish:** works with no setup.
+
+Open a new terminal after installing.
+
 ## Set up a VPN
 
 ### Create a profile

@@ -1,6 +1,16 @@
 # Contributing
 
-lapin is a Swift command-line tool for macOS 13 and later. The sources live in `lapin/`. `Package.swift` is the build the tests and the Homebrew formula use.
+lapin is a Swift command-line tool for macOS 13 and later. The sources live in `lapin/`. `Package.swift` is the build the tests and the release workflow use.
+
+Shell completions are plain scripts in `completions/`: `_lapin` (zsh), `lapin.bash` (bash 3.2 compatible), and `lapin.fish`. They read profile names from `~/.config/lapin/*.json` themselves. When you add or rename a command, update all three. The release zip ships them next to the binary, and the Homebrew cask installs them.
+
+To try one without installing, source it in a running shell:
+
+```sh
+source completions/lapin.bash               # bash
+fpath=("$PWD/completions" $fpath); compinit # zsh
+source completions/lapin.fish               # fish
+```
 
 ## Build
 
@@ -78,7 +88,7 @@ After the release is published, update `Casks/lapin-vpn.rb` in [`kaskenov/homebr
 
 ### Universal zip
 
-`scripts/build-release.sh` builds arm64 and x86_64, zips the binary, and writes the checksum:
+`scripts/build-release.sh` builds arm64 and x86_64, zips the binary together with `completions/`, and writes the checksum:
 
 ```sh
 ./scripts/embed-version.sh
@@ -96,8 +106,9 @@ The same steps without the script:
 ```sh
 swift build -c release --arch arm64 --arch x86_64
 BIN_DIR="$(swift build -c release --arch arm64 --arch x86_64 --show-bin-path)"
-ditto -c -k --keepParent "$BIN_DIR/lapin" lapin.zip
-shasum -a 256 lapin.zip
+mkdir -p dist && cp "$BIN_DIR/lapin" dist/ && cp -R completions dist/
+(cd dist && zip -q -X -r lapin.zip lapin completions)
+shasum -a 256 dist/lapin.zip
 ```
 
 The CLI targets Apple Silicon. The universal binary is what GitHub Releases ship. New Xcode SDKs may warn that `x86_64` is deprecated for the latest macOS deployment target; the fat binary remains valid for older macOS versions.
