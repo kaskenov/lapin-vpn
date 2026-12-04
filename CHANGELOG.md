@@ -7,6 +7,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.2.3] - 2026-12-04
+
+### Changed
+
+- Release zips are signed with a Developer ID Application certificate and notarized by Apple, so Gatekeeper accepts the downloaded `lapin` binary.
+
 ## [0.2.2] - 2026-12-04
 
 ### Fixed
