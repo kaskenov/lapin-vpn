@@ -46,8 +46,8 @@ fi
 
 echo "build-release: swift build (arm64 + x86_64)…"
 swift build -c release --arch arm64 --arch x86_64
-
-BINARY="$ROOT/.build/release/lapin"
+BIN_DIR="$(swift build -c release --arch arm64 --arch x86_64 --show-bin-path)"
+BINARY="$BIN_DIR/lapin"
 if [ ! -f "$BINARY" ]; then
     echo "build-release: missing $BINARY" >&2
     exit 1

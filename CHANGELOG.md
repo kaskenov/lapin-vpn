@@ -7,6 +7,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Fixed
+
+- Release builds find the universal binary with `swift build --show-bin-path`. SwiftPM no longer always writes it to `.build/release`.
+
 ## [0.2.1] - 2026-12-04
 
 ### Fixed

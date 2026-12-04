@@ -48,7 +48,7 @@ Or with Swift Package Manager, which only needs the Command Line Tools (`xcode-s
 
 ```sh
 cd path/to/lapin
-swift build -c release    # binary: .build/release/lapin
+swift build -c release    # binary: $(swift build -c release --show-bin-path)/lapin
 swift test                # unit tests (Swift Testing)
 ```
 
@@ -303,7 +303,8 @@ Manual equivalent:
 
 ```sh
 swift build -c release --arch arm64 --arch x86_64
-ditto -c -k --keepParent .build/release/lapin lapin.zip
+BIN_DIR="$(swift build -c release --arch arm64 --arch x86_64 --show-bin-path)"
+ditto -c -k --keepParent "$BIN_DIR/lapin" lapin.zip
 shasum -a 256 lapin.zip
 ```
 
