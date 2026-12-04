@@ -21,7 +21,17 @@ lapin work            # connect; Ctrl+C disconnects
 
 ## Installation
 
-### 1. Install dependencies
+### Homebrew
+
+```sh
+brew install kaskenov/tap/lapin
+```
+
+This installs `openconnect` and `vpn-slice`, then builds lapin. The first install needs the Xcode Command Line Tools (`xcode-select --install`) and takes a few minutes. Then continue with [Create your first profile](#4-create-your-first-profile).
+
+### Build from source
+
+#### 1. Install dependencies
 
 ```sh
 brew install openconnect vpn-slice
@@ -34,7 +44,7 @@ openconnect --version
 vpn-slice --version
 ```
 
-### 2. Build
+#### 2. Build
 
 Use Xcode (open `lapin.xcodeproj`, choose **Product ▸ Build**) or the terminal:
 
@@ -52,9 +62,9 @@ swift build -c release    # binary: $(swift build -c release --show-bin-path)/la
 swift test                # unit tests (Swift Testing)
 ```
 
-If you build this way, copy `.build/release/lapin` in the next step instead.
+If you build this way, install the binary printed by `swift build -c release --show-bin-path` in the next step instead.
 
-### 3. Install the binary
+#### 3. Install the binary
 
 ```sh
 sudo mkdir -p /usr/local/bin
