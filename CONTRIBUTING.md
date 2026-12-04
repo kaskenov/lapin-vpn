@@ -74,7 +74,7 @@ Create the certificate in the Apple Developer account under Certificates as **De
 
 A local `./scripts/build-release.sh` stays unsigned. The release workflow sets `CODESIGN_IDENTITY` after importing the certificate. The script then signs `dist/lapin` with the hardened runtime and a timestamp, zips that binary, and submits the zip to `notarytool`. A bare CLI binary is not stapled. Gatekeeper checks the notarization ticket for the zip online.
 
-After the release is published, update `Formula/lapin-vpn.rb` in [`kaskenov/homebrew-tap`](https://github.com/kaskenov/homebrew-tap) by hand. Set `url` to `https://github.com/kaskenov/lapin-vpn/releases/download/vX.Y.Z/lapin-X.Y.Z-macos-universal.zip` and `sha256` to the value in that release's `.sha256` asset. Homebrew installs that signed binary without compiling it.
+After the release is published, update `Casks/lapin-vpn.rb` in [`kaskenov/homebrew-tap`](https://github.com/kaskenov/homebrew-tap) by hand. Set `version` to `X.Y.Z` and `sha256` to the value in that release's `.sha256` asset. The cask installs that signed zip, so users don't need the Xcode Command Line Tools. A formula would not work here: Homebrew runs its compiler checks for every formula without a bottle, even one that only copies a binary.
 
 ### Universal zip
 
