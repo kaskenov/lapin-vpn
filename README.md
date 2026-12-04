@@ -24,10 +24,10 @@ lapin work            # connect; Ctrl+C disconnects
 ### Homebrew
 
 ```sh
-brew install kaskenov/tap/lapin
+brew install kaskenov/tap/lapin-vpn
 ```
 
-This installs `openconnect` and `vpn-slice`, then builds lapin. The first install needs the Xcode Command Line Tools (`xcode-select --install`) and takes a few minutes. Then continue with [Create your first profile](#4-create-your-first-profile).
+This installs the `lapin` command, plus `openconnect` and `vpn-slice`. The first install needs the Xcode Command Line Tools (`xcode-select --install`) and takes a few minutes. Then continue with [Create your first profile](#4-create-your-first-profile).
 
 ### Build from source
 
