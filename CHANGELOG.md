@@ -7,6 +7,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.3.0] - 2026-12-04
+
 ### Added
 
 - Shell completions for zsh, bash, and fish: commands, and profile names from `~/.config/lapin/`. The release zip includes them in `completions/`, and the Homebrew cask installs them.
