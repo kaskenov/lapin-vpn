@@ -272,6 +272,8 @@ swift build -c release
 2. Run `scripts/bump.sh patch` (or `minor` / `major`).
 3. `git push && git push origin vX.Y.Z`.
 
+Pushing the tag runs `.github/workflows/release.yml`. The workflow builds the universal zip and publishes a GitHub Release with that zip, its SHA-256 checksum, and the notes from the matching section in `CHANGELOG.md`.
+
 The first release is already `0.1.0` in `VERSION`; tag it without bumping:
 
 ```sh

@@ -65,7 +65,7 @@ fi
 TMP="$(mktemp)"
 NEW_SECTION="## [${NEW_VERSION}] - ${DATE}"
 awk -v new_section="$NEW_SECTION" '
-    BEGIN { in_unreleased = 0; inserted = 0 }
+    BEGIN { in_unreleased = 0; inserted = 0; started = 0; body = "" }
     /^## \[Unreleased\]/ {
         print
         print ""
@@ -73,16 +73,27 @@ awk -v new_section="$NEW_SECTION" '
         next
     }
     in_unreleased && /^## \[/ {
-        if (!inserted) {
-            print new_section
-            inserted = 1
-        }
+        print new_section
+        print ""
+        printf "%s", body
+        if (body != "" && substr(body, length(body), 1) != "\n") print ""
+        inserted = 1
         in_unreleased = 0
+        print
+        next
+    }
+    in_unreleased {
+        if (!started && $0 ~ /^[[:space:]]*$/) next
+        started = 1
+        body = body $0 "\n"
+        next
     }
     { print }
     END {
         if (in_unreleased && !inserted) {
             print new_section
+            print ""
+            printf "%s", body
         }
     }
 ' "$CHANGELOG" > "$TMP"
