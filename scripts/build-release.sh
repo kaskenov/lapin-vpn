@@ -68,11 +68,43 @@ chmod +x "$DIST/lapin"
 DISPLAY_VERSION="$("$DIST/lapin" --version 2>/dev/null | awk '{print $2}' || true)"
 echo "build-release: lapin ${DISPLAY_VERSION:-unknown}"
 
+if [ -n "${CODESIGN_IDENTITY:-}" ]; then
+    echo "build-release: sign with $CODESIGN_IDENTITY"
+    codesign --force --options runtime --timestamp --sign "$CODESIGN_IDENTITY" "$DIST/lapin"
+    codesign --verify --strict --verbose=2 "$DIST/lapin"
+else
+    echo "build-release: unsigned (set CODESIGN_IDENTITY to sign)"
+fi
+
 rm -f "$ZIP_PATH" "$CHECKSUM_PATH"
 (
     cd "$DIST"
     zip -q -X "$ZIP_NAME" lapin
 )
+
+if [ -n "${CODESIGN_IDENTITY:-}" ]; then
+    if [ -z "${APPLE_NOTARY_KEY_PATH:-}" ] || [ -z "${APPLE_NOTARY_KEY_ID:-}" ]; then
+        echo "build-release: signed binary requires APPLE_NOTARY_KEY_PATH and APPLE_NOTARY_KEY_ID" >&2
+        exit 1
+    fi
+    echo "build-release: notarize $ZIP_NAME"
+    if [ -n "${APPLE_NOTARY_ISSUER_ID:-}" ]; then
+        xcrun notarytool submit "$ZIP_PATH" \
+            --key "$APPLE_NOTARY_KEY_PATH" \
+            --key-id "$APPLE_NOTARY_KEY_ID" \
+            --issuer "$APPLE_NOTARY_ISSUER_ID" \
+            --no-progress \
+            --wait \
+            --timeout 20m
+    else
+        xcrun notarytool submit "$ZIP_PATH" \
+            --key "$APPLE_NOTARY_KEY_PATH" \
+            --key-id "$APPLE_NOTARY_KEY_ID" \
+            --no-progress \
+            --wait \
+            --timeout 20m
+    fi
+fi
 
 SUM="$(shasum -a 256 "$ZIP_PATH" | awk '{print $1}')"
 printf '%s  %s\n' "$SUM" "$ZIP_NAME" > "$CHECKSUM_PATH"
