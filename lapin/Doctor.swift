@@ -243,16 +243,16 @@ func runDoctor() -> Int32 {
         record(.fail("sudo_local references missing module \(missing) (sudo is broken until you install it or remove the line)"))
     }
     switch sudoUsesTouchID() {
-    case true:
+    case .some(true):
         var touchIdDetail = " via sudo_local"
         if let sudoLocal = try? String(contentsOf: URL(fileURLWithPath: "/etc/pam.d/sudo_local"), encoding: .utf8),
            sudoLocal.contains("pam_reattach") {
             touchIdDetail += " (includes pam_reattach for IDE/tmux)"
         }
         record(.ok("Touch ID (or Apple Watch) is enabled for sudo\(touchIdDetail)"))
-    case false:
+    case .some(false):
         record(.warn("Touch ID for sudo is off; uncomment pam_tid.so in /etc/pam.d/sudo_local if you want it"))
-    case nil:
+    case .none:
         record(.warn("could not read /etc/pam.d/sudo_local"))
     }
 
