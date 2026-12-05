@@ -14,13 +14,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - `--non-interactive` (implied when stdin isn't a terminal): lapin never asks and exits with code 3, naming what it needed (`password`, `otp`, `confirmation`, `editor`).
 - `lapin remove -y` skips the question.
 - Background mode: `lapin up <profile> -d` connects in the foreground (password, sudo, output) and keeps the connection running without a terminal once the tunnel is up. `lapin down <profile>` (or `--all`) disconnects as Ctrl+C would and waits; `lapin logs <profile> [-f]` shows its log in `~/Library/Logs/lapin/`. Reconnects don't need sudo again: the foreground sudo starts a root helper that can only start and stop that profile's openconnect command, for the background lapin only. `up`, `down`, and `logs` can no longer be profile names.
+- `lapin otp <profile> [--stdin]` sends a one-time code to a background connection with `"mfa": "prompt"`. When it needs one, the connection notifies you, records a `needs_input` event, and shows `"needsInput": "otp"` in `lapin status --json`. `otp` can no longer be a profile name.
 - `lapin status --watch [--json]` prints connection events as they happen (`connecting`, `connected`, `lost`, `reconnecting`, `gave_up`, `disconnected`), starting with the current state. Each connection writes them to `~/.config/lapin/.<profile>.events`.
 - Profile editing without an editor: `lapin create|edit <profile> --from-json <file|->` writes the whole profile, `lapin set <profile> <key> <value…>` changes one key (`lapin set work routes 10.0.0.0/8 172.16.5.0/24`), and `lapin unset <profile> <key>` removes one. Changes are checked before the file is replaced. `set` and `unset` can no longer be profile names.
 
 ### Changed
 
 - Programs lapin starts (sudo, hooks, passwordCommand) no longer inherit blocked signals from the thread that started them, so a hook that runs too long is stopped with SIGTERM as intended.
-
 - `lapin status <profile>` exits with 4 instead of 1 when the profile isn't connected. Unknown options and wrong argument counts exit with 2.
 
 ## [0.6.0] - 2026-12-05

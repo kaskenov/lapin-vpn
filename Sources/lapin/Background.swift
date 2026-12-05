@@ -12,7 +12,8 @@ import LapinCore
 //
 // The foreground and detached lapin talk over a socket pair (descriptor 3 in the detached one):
 //   foreground -> detached: `password <password>`, then `sudo-done <sudo's exit status>`
-//   detached -> foreground: `sudo <socket path> <token>`, then `up <interface>` or `exit <code>`
+//   detached -> foreground: `sudo <socket path> <token>`; `otp <question>` when it waits for a
+//   one-time code (the foreground asks and sends it like `lapin otp`); `up <interface>` or `exit <code>`
 // The detached lapin's output also goes to the foreground through a pipe (descriptor 4) until `up`.
 
 /// The real path of the running lapin binary, for starting the detached lapin and the root helper.
@@ -31,9 +32,6 @@ func startInBackground(_ profile: Profile, named name: String, json: Bool) throw
     try checkExecutables(profile)
     guard !isConnected(named: name) else {
         throw LapinError("'\(name)' is already connected. Disconnect it with 'lapin down \(name)'.")
-    }
-    if profile.promptsForCode {
-        throw LapinError("'\(name)' has mfa: \"prompt\", which background mode can't ask for yet. Connect with 'lapin \(name)'.")
     }
     let (password, typed) = try initialPassword(for: profile, named: name)
 
@@ -87,6 +85,14 @@ func startInBackground(_ profile: Profile, named name: String, json: Bool) throw
             let status = runHelperWithSudo(socketPath: parts[1], token: parts[2], profile: profile)
             sudoFailed = status != 0
             try? sendLine("sudo-done \(status)", to: control)
+        } else if line.hasPrefix("otp ") {
+            // The detached lapin waits for the code on its socket; ask here on its behalf.
+            guard isInteractive, let code = try? promptSecret(String(line.dropFirst("otp ".count))), !code.isEmpty else { continue }
+            do {
+                try sendOneTimeCode(code, socketPath: otpSocketURL(named: name).path)
+            } catch {
+                fputs("lapin: \(error)\n", stderr)
+            }
         } else if line.hasPrefix("up ") {
             _ = copied.wait(timeout: .now() + 2)
             let interface = String(line.dropFirst("up ".count))
@@ -175,8 +181,9 @@ func runDaemon(named name: String) -> Int32 {
                 throw LapinError("sudo didn't start the root helper.")
             }
             try link.waitForHelper(timeout: 30)
+            let codeInput = CodeInput.socket(named: name, events: events) { question in tell("otp \(question)") }
             return try runConnection(
-                profile, named: name, launcher: .helper(link), recorder: recorder, events: events,
+                profile, named: name, launcher: .helper(link), codeInput: codeInput, recorder: recorder, events: events,
                 password: passwordSource(for: profile, first: password)
             ).exitCode
         }
@@ -255,6 +262,12 @@ func runHelperProcess(_ arguments: [String]) -> Int32 {
     }
 }
 
+private func requireProfile(named name: String) throws {
+    guard FileManager.default.fileExists(atPath: try profileURL(named: name).path) else {
+        throw LapinError("Profile '\(name)' not found.")
+    }
+}
+
 /// `lapin down [profile]` and `lapin down --all`: SIGTERM to each profile's lapin, which disconnects
 /// as on Ctrl+C, then waits until they're gone.
 func disconnect(named name: String?, all: Bool) throws -> Int32 {
@@ -264,7 +277,7 @@ func disconnect(named name: String?, all: Bool) throws -> Int32 {
         return ExitCode.ok
     }
     for name in names {
-        _ = try profileURL(named: name)
+        try requireProfile(named: name)
         guard isConnected(named: name) else {
             throw LapinError("'\(name)' is not connected.", kind: .notConnected)
         }
@@ -290,9 +303,31 @@ func disconnect(named name: String?, all: Bool) throws -> Int32 {
     return ExitCode.ok
 }
 
+/// `lapin otp [profile] [--stdin]`: hands a one-time code to a connection that waits for one.
+func sendCode(named name: String, fromStandardInput: Bool) throws -> Int32 {
+    try requireProfile(named: name)
+    guard isConnected(named: name) else {
+        throw LapinError("'\(name)' is not connected.", kind: .notConnected)
+    }
+    let socketPath = otpSocketURL(named: name).path
+    guard FileManager.default.fileExists(atPath: socketPath) else {
+        throw LapinError("'\(name)' isn't waiting for a one-time code.")
+    }
+    let code: String
+    if fromStandardInput {
+        code = (readLine(strippingNewline: true) ?? "").trimmingCharacters(in: .whitespaces)
+    } else {
+        try requireInteractive(for: "otp", "No terminal to ask for the code; use 'lapin otp \(name) --stdin'.")
+        code = try promptSecret("One-time code for \(name): ")
+    }
+    guard !code.isEmpty else { throw LapinError("No code given.", kind: .usage) }
+    try sendOneTimeCode(code, socketPath: socketPath)
+    return ExitCode.ok
+}
+
 /// `lapin logs [profile] [-f]`.
 func showLogs(named name: String, follow: Bool) throws -> Int32 {
-    _ = try profileURL(named: name)
+    try requireProfile(named: name)
     let url = logURL(named: name)
     guard FileManager.default.fileExists(atPath: url.path) else {
         throw LapinError("No log for '\(name)' yet; background connections ('lapin up \(name) -d') write one.")

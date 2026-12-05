@@ -188,10 +188,16 @@ final class SessionEvents {
         hooks.sync { run("onDisconnect", command, interface: interface, event: .disconnect) }
     }
 
-    func connectionLost() {
+    func connectionLost(waitsForEnter: Bool = false) {
         lock.withLock { recovering = true }
         record(.lost)
-        notify(profile.promptsForCode ? "Connection lost. Press Enter in the terminal to log in again." : "Connection lost. Reconnecting…")
+        notify(waitsForEnter ? "Connection lost. Press Enter in the terminal to log in again." : "Connection lost. Reconnecting…")
+    }
+
+    /// openconnect waits for a one-time code that has to come from `lapin otp`.
+    func needsCode() {
+        record(.needsInput, input: "otp")
+        notify("One-time code needed: run 'lapin otp \(name)'.")
     }
 
     func gaveUp(after attempts: Int) {
@@ -216,6 +222,59 @@ final class SessionEvents {
         case .couldNotStart(let reason):
             fputs("lapin: warning: \(key) could not start: \(reason)\n", stderr)
         }
+    }
+}
+
+/// Where one-time codes come from, for profiles with `"mfa": "prompt"`.
+struct CodeInput {
+    /// Returns the code for openconnect's prompt, or nil to give up the login.
+    let ask: (_ openconnectPrompt: String, _ state: ConnectionState) -> String?
+    /// Called before logging in again (each login needs a new code); false stops the connection.
+    let beforeRetry: (_ reason: String, _ state: ConnectionState, _ events: SessionEvents, _ lost: Bool) -> Bool
+
+    /// Asks on the terminal, and waits for Enter before logging in again.
+    static func terminal(named name: String) -> CodeInput {
+        CodeInput(
+            ask: { prompt, state in
+                while !state.isStopped {
+                    guard let code = try? promptSecret(oneTimeCodePrompt(for: name, openconnectPrompt: prompt)) else { return nil }
+                    guard !state.isStopped else { return nil }
+                    if !code.isEmpty { return code }
+                }
+                return nil
+            },
+            beforeRetry: { reason, state, events, lost in
+                fputs("lapin: \(reason) Press Enter to log in again with a new one-time code, Ctrl+C to stop.\n", stderr)
+                if lost { events.connectionLost(waitsForEnter: true) }
+                return waitForEnter(state)
+            }
+        )
+    }
+
+    /// Waits for `lapin otp <profile>`, with a needs_input event and a notification. `onWaiting` is
+    /// called with the question for a terminal that can ask on the user's behalf.
+    static func socket(named name: String, events: SessionEvents, onWaiting: @escaping (String) -> Void) -> CodeInput {
+        CodeInput(
+            ask: { prompt, state in
+                guard !state.isStopped else { return nil }
+                let waiter: CodeWaiter
+                do {
+                    waiter = try CodeWaiter(socketPath: otpSocketURL(named: name).path)
+                } catch {
+                    fputs("lapin: \(error)\n", stderr)
+                    return nil
+                }
+                fputs("lapin: waiting for the one-time code; send it with 'lapin otp \(name)'.\n", stderr)
+                events.needsCode()
+                onWaiting(oneTimeCodePrompt(for: name, openconnectPrompt: prompt))
+                return waiter.wait(until: { state.isStopped })
+            },
+            beforeRetry: { reason, state, events, lost in
+                fputs("lapin: \(reason) Logging in again; it will need a new one-time code ('lapin otp \(name)').\n", stderr)
+                if lost { events.connectionLost() }
+                return !state.isStopped
+            }
+        )
     }
 }
 
@@ -317,7 +376,7 @@ func connect(_ profile: Profile, named name: String) throws -> Int32 {
         // Get the password as the current user before escalating to root.
         let (password, typed) = try initialPassword(for: profile, named: name)
         let result = try runConnection(
-            profile, named: name, launcher: .sudo, recorder: recorder, events: events,
+            profile, named: name, launcher: .sudo, codeInput: .terminal(named: name), recorder: recorder, events: events,
             password: passwordSource(for: profile, first: password)
         )
         if typed, result.hasConnected, keychainItem(for: profile) != nil {
@@ -349,6 +408,7 @@ func runConnection(
     _ profile: Profile,
     named name: String,
     launcher: Launcher,
+    codeInput: CodeInput,
     recorder: SessionRecorder,
     events: SessionEvents,
     password: () throws -> String
@@ -418,15 +478,9 @@ func runConnection(
 
     // openconnect asks for the one-time code after the password; the code is never stored.
     let answerPrompt: ((String) -> String?)? = !profile.promptsForCode ? nil : { prompt in
-        while !state.isStopped {
-            guard let code = try? promptSecret(oneTimeCodePrompt(for: name, openconnectPrompt: prompt)) else { return nil }
-            guard !state.isStopped else { return nil }
-            if !code.isEmpty {
-                state.noteCodeEntered()
-                return code
-            }
-        }
-        return nil
+        guard let code = codeInput.ask(prompt, state) else { return nil }
+        state.noteCodeEntered()
+        return code
     }
 
     var hasConnected = false
@@ -479,10 +533,8 @@ func runConnection(
                 }
                 return (status, hasConnected)
             }
-            let what = lasted ? "connection lost (openconnect exited with \(status))." : "login failed; was the code mistyped or expired?"
-            fputs("lapin: \(what) Press Enter to log in again with a new one-time code, Ctrl+C to stop.\n", stderr)
-            if lasted { events.connectionLost() }
-            guard waitForEnter(state) else { return (status, hasConnected) }
+            let reason = lasted ? "connection lost (openconnect exited with \(status))." : "login failed; was the code mistyped or expired?"
+            guard codeInput.beforeRetry(reason, state, events, lasted) else { return (status, hasConnected) }
             continue
         }
 

@@ -7,7 +7,7 @@ end
 function __lapin_needs_profile
     set -l tokens (commandline -opc)
     test (count $tokens) -eq 2
-    and contains -- $tokens[2] connect up down logs create edit password remove show copy rename status set unset
+    and contains -- $tokens[2] connect up down logs otp create edit password remove show copy rename status set unset
 end
 
 complete -c lapin -f
@@ -16,6 +16,7 @@ complete -c lapin -n __fish_use_subcommand -a connect -d 'Connect to a profile'
 complete -c lapin -n __fish_use_subcommand -a up -d 'Connect; -d keeps it running in the background'
 complete -c lapin -n __fish_use_subcommand -a down -d 'Disconnect a profile'
 complete -c lapin -n __fish_use_subcommand -a logs -d "Show a background connection's log"
+complete -c lapin -n __fish_use_subcommand -a otp -d 'Send a one-time code to a background connection'
 complete -c lapin -n __fish_use_subcommand -a create -d 'Create a profile from the template'
 complete -c lapin -n __fish_use_subcommand -a edit -d 'Open a profile in the editor'
 complete -c lapin -n __fish_use_subcommand -a password -d 'Save the VPN password in the keychain'
@@ -39,6 +40,7 @@ complete -c lapin -n __lapin_needs_profile -a '(__lapin_profiles)' -d Profile
 complete -c lapin -n '__fish_seen_subcommand_from create edit' -l from-json -r -d 'Write the profile from JSON (- for stdin)'
 complete -c lapin -n '__fish_seen_subcommand_from set unset; and test (count (commandline -opc)) -eq 3' -a 'host username keychainService keychainAccount routes hosts protocol openconnectPath vpnSlicePath hipReport reconnect reconnectOnNetworkChange mfa openconnectArguments keepAlive.host keepAlive.intervalMinutes passwordCommand onConnect onDisconnect notifications certificate certificateKey' -d Key
 complete -c lapin -n '__fish_seen_subcommand_from password' -l stdin -d 'Read the password from stdin'
+complete -c lapin -n '__fish_seen_subcommand_from otp' -l stdin -d 'Read the code from stdin'
 complete -c lapin -n '__fish_seen_subcommand_from status' -l verify -d 'Fail unless everything goes through the tunnel'
 complete -c lapin -n '__fish_seen_subcommand_from status' -l json -d 'Machine-readable output'
 complete -c lapin -n '__fish_seen_subcommand_from status' -l watch -d 'Print connection events as they happen'

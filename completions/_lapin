@@ -6,6 +6,7 @@ commands=(
   'up:connect; -d keeps it running in the background'
   'down:disconnect a profile'
   'logs:show a background connection'\''s log'
+  'otp:send the one-time code a background connection waits for'
   'create:create a profile from the template'
   'edit:open a profile in the editor'
   'password:save the VPN password in the keychain'
@@ -54,12 +55,13 @@ if (( CURRENT >= 3 )); then
         compadd -- host username keychainService keychainAccount routes hosts protocol openconnectPath vpnSlicePath hipReport reconnect reconnectOnNetworkChange mfa openconnectArguments keepAlive.host keepAlive.intervalMinutes passwordCommand onConnect onDisconnect notifications certificate certificateKey
       fi
       ;;
-    connect|up|show|remove|down|logs)
+    connect|up|show|remove|down|logs|otp)
       if [[ $PREFIX == -* ]]; then
         case $words[2] in
           remove) compadd -- -y ;;
           down) compadd -- --all ;;
           logs) compadd -- -f ;;
+          otp) compadd -- --stdin ;;
           show) compadd -- --json ;;
           *) compadd -- -d --json ;;
         esac

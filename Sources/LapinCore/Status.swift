@@ -51,6 +51,8 @@ public struct ProfileStatus: Encodable {
     public var reconnects: Int?
     /// Started with `lapin up -d`.
     public var background: Bool?
+    /// "otp" while the connection waits for `lapin otp`; nil otherwise.
+    public var needsInput: String?
     /// The tunnel interface; nil while it's still coming up.
     public var interface: String?
     public var address: String?
@@ -72,7 +74,7 @@ public struct ProfileStatus: Encodable {
     }
 
     private enum CodingKeys: String, CodingKey {
-        case name, connected, error, pid, startedAt, sessionStartedAt, reconnects, background
+        case name, connected, error, pid, startedAt, sessionStartedAt, reconnects, background, needsInput
         case interface, address, routes, hosts, missingHosts, verified
     }
 
@@ -87,6 +89,7 @@ public struct ProfileStatus: Encodable {
         try container.encode(sessionStartedAt, forKey: .sessionStartedAt)
         try container.encode(reconnects, forKey: .reconnects)
         try container.encode(background, forKey: .background)
+        try container.encode(needsInput, forKey: .needsInput)
         try container.encode(interface, forKey: .interface)
         try container.encode(address, forKey: .address)
         try container.encode(routes, forKey: .routes)
@@ -113,6 +116,7 @@ public func profileStatus(
     status.sessionStartedAt = state?.sessionStartedAt
     status.reconnects = state?.reconnects
     status.background = state.map { $0.background ?? false }
+    status.needsInput = FileManager.default.fileExists(atPath: otpSocketURL(named: name).path) ? "otp" : nil
 
     let interface = state.map { $0.interface.flatMap { interfaceExists($0) ? $0 : nil } }
         ?? detectTunnelInterface(for: profile, routes: routes, hosts: hosts, candidates: nil)

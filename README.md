@@ -93,6 +93,7 @@ If the profile has no saved VPN password, lapin asks for it first (hidden input)
 | `lapin up [profile] [-d]` | Same as `connect`; with `-d` the connection keeps running in the background once it's up ([details](#background-mode)) |
 | `lapin down [profile]`, `lapin down --all` | Disconnect, as Ctrl+C would, and wait until it's done. Works for background and foreground connections |
 | `lapin logs [profile] [-f]` | Show a background connection's log; `-f` follows it |
+| `lapin otp [profile] [--stdin]` | Send the one-time code a background connection waits for |
 | `lapin create [profile]` | Create a profile from the template and open it in the editor |
 | `lapin edit [profile]` | Open an existing profile in the editor |
 | `lapin create\|edit [profile] --from-json <file\|->` | Write the whole profile from JSON (`-` reads stdin), without an editor. Refused if the JSON isn't a valid profile; the old file stays as it was |
@@ -149,7 +150,7 @@ Scripts and front-ends: `--json` on `list`, `show`, `status`, and `doctor` print
 | `onConnect` | no | Command to run once the tunnel is up, and again after each reconnect, e.g. `"~/bin/work-up.sh"`. See [hooks](#hooks) |
 | `onDisconnect` | no | Command to run after the tunnel goes down, e.g. `"~/bin/work-down.sh"` |
 | `notifications` | no | Default `true`: a macOS notification when the connection drops and lapin starts reconnecting, when the reconnect succeeds, and when lapin gives up. Not on the first connect or on Ctrl+C. They come from Script Editor (`osascript`), so allow its notifications in System Settings ▸ Notifications if none appear |
-| `mfa` | no | `"prompt"`: when the server asks for a one-time code after the password, lapin asks for it on the terminal (hidden) and sends it to openconnect. The code is never stored. Reconnects wait for you to press Enter (with a notification), since each login needs a new code; the sleep/network-change check is off, because openconnect can resume its session without a code |
+| `mfa` | no | `"prompt"`: when the server asks for a one-time code after the password, lapin asks for it on the terminal (hidden) and sends it to openconnect. The code is never stored. Reconnects wait for you to press Enter (with a notification), since each login needs a new code; in background mode they wait for `lapin otp <profile>` instead; the sleep/network-change check is off, because openconnect can resume its session without a code |
 | `reconnectOnNetworkChange` | no | Default `true`: after wake from sleep or a change of network, lapin gives openconnect 15 seconds to resume the session, pinging `keepAlive.host` (or the first entry of `hosts`). If it doesn't answer, lapin logs in again right away instead of waiting for openconnect to give up. Needs `reconnect`. Profiles with only `routes` and no `keepAlive.host` are not checked, because a subnet address may not answer pings |
 | `openconnectArguments` | no | Extra `openconnect` options passed as-is, e.g. `["--reconnect-timeout=600"]` to keep resuming a dropped session for 10 minutes before logging in again |
 | `certificate` | no | Client certificate file (PEM or PKCS#12) for gateways that require one, passed to `openconnect` as `--certificate`. `~` is expanded. See [client certificates](#client-certificates) |
@@ -254,7 +255,12 @@ Its output (lapin's and openconnect's) goes to `~/Library/Logs/lapin/<profile>.l
 
 **How it gets root without a terminal.** sudo needs a terminal to ask for a password, and macOS sudo remembers your password per terminal, so a lapin running in the background can't call sudo again when it reconnects. Instead, the sudo that runs in the foreground starts a small root helper (lapin itself) that stays running. The helper can only start and stop the exact openconnect command you approved, and only when the background lapin asks over a socket in `~/.config/lapin/` that only you can use. It exits when the background lapin does, stopping openconnect first. Passwords, the keychain, and hooks never run as root.
 
-Profiles with `"mfa": "prompt"` can't use background mode yet.
+**One-time codes.** With `"mfa": "prompt"`, `lapin up work -d` asks for the first code on the terminal as usual. When a background connection needs a new code (each reconnect does), you get a notification; send the code from any terminal:
+
+```sh
+lapin otp work           # asks for the code, hidden
+lapin otp work --stdin   # reads it from stdin, for scripts and menu-bar apps
+```
 
 ## Several VPNs at once
 

@@ -21,7 +21,7 @@ A connection that ends returns openconnect's exit code, which can be any value.
 | Situation | `input` | Way around |
 |---|---|---|
 | Connecting without a saved password | `password` | `lapin password <profile> --stdin`, or `passwordCommand` |
-| Connecting with `"mfa": "prompt"` | `otp` | Run it in a terminal |
+| Connecting with `"mfa": "prompt"` in the foreground | `otp` | Run it in a terminal, or connect with `lapin up -d` and send codes with `lapin otp` |
 | `lapin password <profile>` without `--stdin` | `password` | `--stdin` |
 | `lapin up <profile> -d` when sudo has no cached credentials | `sudo` | Run it in a terminal, or `sudo -v` first |
 | `lapin remove`, `lapin cleanup` | `confirmation` | `-y` |
@@ -97,6 +97,7 @@ With `--json`, a failing command prints this on stdout instead of a message on s
       "interface": "utun4",
       "missingHosts": [],
       "name": "work",
+      "needsInput": null,
       "pid": 4242,
       "reconnects": 0,
       "routes": [{ "interface": "utun4", "ok": true, "route": "10.0.0.0/8" }],
@@ -109,7 +110,7 @@ With `--json`, a failing command prints this on stdout instead of a message on s
 }
 ```
 
-Without a profile, only connected profiles are listed. `background` is true for `lapin up -d` connections (`null` for sessions started by lapin 0.4 or older). `verified` is true when every route, host entry, and profile host goes through the tunnel. `interface` is `null` while the tunnel is coming up.
+Without a profile, only connected profiles are listed. `background` is true for `lapin up -d` connections (`null` for sessions started by lapin 0.4 or older). `verified` is true when every route, host entry, and profile host goes through the tunnel. `interface` is `null` while the tunnel is coming up. `needsInput` is `"otp"` while the connection waits for `lapin otp`.
 
 ### `lapin doctor --json`
 
@@ -163,7 +164,7 @@ An unknown key or a value of the wrong type is a usage error (exit code 2). The 
 | `lost` | The session ended unexpectedly; lapin will log in again |
 | `reconnecting` | lapin is logging in again; `reconnects` counts the attempts |
 | `gave_up` | lapin stopped trying after repeated failures; `disconnected` follows |
-| `needs_input` | lapin waits for input it can't ask for itself; `input` is `otp` |
+| `needs_input` | A background connection waits for a one-time code (`input` is `otp`); send it with `lapin otp` |
 | `disconnected` | lapin exited; `exitCode` is its exit code, or `null` if it ended without saying so (crash, `kill -9`) |
 
 `lapin status --watch` without `--json` prints the same events for people.
@@ -175,3 +176,12 @@ Each connection writes its events to `~/.config/lapin/.<profile>.events`, starti
 - `lapin up <profile> -d` connects and returns once the tunnel is up (exit code 0), leaving the connection running in the background. With `--json` it then prints the profile's `status` document. If the connection fails before that, it exits with lapin's exit code; 3 with `"input": "sudo"` when sudo would have to ask for the Mac password and there's no terminal. Front-ends should run it in a terminal (SwiftBar: `terminal=true`) so sudo can ask.
 - `lapin down <profile>` disconnects and returns when the connection is gone: 0, or 4 if it wasn't connected. `lapin down --all` disconnects every profile.
 - `lapin logs <profile> [-f]` prints `~/Library/Logs/lapin/<profile>.log`.
+
+## One-time codes
+
+A background connection to a profile with `"mfa": "prompt"` can't ask for codes itself. When openconnect wants one, lapin records a `needs_input` event with `"input": "otp"`, shows a notification, and listens on `~/.config/lapin/.<profile>.otp`, a Unix socket only your user can open. It waits there until a code arrives or the connection is stopped; each login (the first one, and every reconnect) needs a new code.
+
+- `lapin otp <profile> --stdin` reads the code from the first line of stdin and hands it over; `lapin otp <profile>` asks on the terminal. It exits 0 once the connection took the code, 4 if the profile isn't connected, and 1 if it isn't waiting for a code. A wrong code shows up as another `needs_input` after openconnect rejects it.
+- While `lapin up <profile> -d` is still in the foreground, it asks for the first code itself.
+
+The code is passed in memory and never written anywhere. Over the socket the sender writes `code <code>\n` and lapin answers `ok\n`; connections from other users are refused.

@@ -16,7 +16,7 @@ _lapin() {
     if [ "$COMP_CWORD" -eq 1 ]; then
         case "$cur" in
             -*) COMPREPLY=( $(compgen -W "--help --version -h -v" -- "$cur") ) ;;
-            *) COMPREPLY=( $(compgen -W "connect up down logs create edit password show copy rename list status doctor cleanup remove set unset help $(_lapin_profiles)" -- "$cur") ) ;;
+            *) COMPREPLY=( $(compgen -W "connect up down logs otp create edit password show copy rename list status doctor cleanup remove set unset help $(_lapin_profiles)" -- "$cur") ) ;;
         esac
         return 0
     fi
@@ -56,6 +56,12 @@ _lapin() {
         logs)
             case "$cur" in
                 -*) COMPREPLY=( $(compgen -W "-f" -- "$cur") ) ;;
+                *) COMPREPLY=( $(compgen -W "$(_lapin_profiles)" -- "$cur") ) ;;
+            esac
+            ;;
+        otp)
+            case "$cur" in
+                -*) COMPREPLY=( $(compgen -W "--stdin" -- "$cur") ) ;;
                 *) COMPREPLY=( $(compgen -W "$(_lapin_profiles)" -- "$cur") ) ;;
             esac
             ;;

@@ -10,6 +10,7 @@ func printUsage() {
                                     once it's up, so the terminal can be closed
       lapin down [profile|--all]    Disconnect a connection (background or not) and wait for it
       lapin logs [profile] [-f]     Show a background connection's log; -f follows it
+      lapin otp [profile] [--stdin] Send the one-time code a background connection waits for
       lapin create [profile]        Create a profile from a template and open it in $EDITOR (nano if unset)
       lapin edit [profile]          Open an existing profile in $EDITOR
       lapin create|edit [profile] --from-json <file|->
@@ -106,6 +107,9 @@ func run() -> Int32 {
         case "logs":
             let parsed = try parseArguments(commandArguments, flags: ["-f", "--follow"])
             return try showLogs(named: parsed.singleProfile() ?? "default", follow: parsed.has("-f") || parsed.has("--follow"))
+        case "otp":
+            let parsed = try parseArguments(commandArguments, flags: ["--stdin", "--json"])
+            return try sendCode(named: parsed.singleProfile() ?? "default", fromStandardInput: parsed.has("--stdin"))
         case "create", "edit":
             var rest = commandArguments
             let source = try takeOption("--from-json", from: &rest)
