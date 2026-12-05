@@ -1,10 +1,10 @@
 #!/bin/sh
-# Writes lapin/Version.swift from VERSION. On non-tag commits, appends -dev+gitsha.
+# Writes Sources/lapin/Version.swift from VERSION. On non-tag commits, appends -dev+gitsha.
 set -eu
 
 ROOT="$(CDPATH= cd -- "$(dirname "$0")/.." && pwd)"
 VERSION_FILE="$ROOT/VERSION"
-OUT="$ROOT/lapin/Version.swift"
+OUT="$ROOT/Sources/lapin/Version.swift"
 
 if [ ! -f "$VERSION_FILE" ]; then
     echo "embed-version: missing $VERSION_FILE" >&2
@@ -29,4 +29,4 @@ enum LapinVersion {
 }
 EOF
 
-echo "embed-version: wrote $DISPLAY -> lapin/Version.swift"
+echo "embed-version: wrote $DISPLAY -> Sources/lapin/Version.swift"

@@ -1,5 +1,5 @@
 import Testing
-@testable import lapin
+import LapinCore
 
 /// CIDR parsing and overlap detection for split-tunnel routes.
 struct NetworkTests {

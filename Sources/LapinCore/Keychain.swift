@@ -2,7 +2,7 @@ import Foundation
 import Security
 
 /// Identifies the profile's generic-password item in the login keychain.
-func keychainItem(for profile: Profile) -> [String: Any] {
+public func keychainItem(for profile: Profile) -> [String: Any] {
     [
         kSecClass as String: kSecClassGenericPassword,
         kSecAttrService as String: profile.keychainService,
@@ -10,7 +10,7 @@ func keychainItem(for profile: Profile) -> [String: Any] {
     ]
 }
 
-func readPassword(for profile: Profile, named name: String) throws -> String {
+public func readPassword(for profile: Profile, named name: String) throws -> String {
     var query = keychainItem(for: profile)
     query[kSecReturnData as String] = true
     query[kSecMatchLimit as String] = kSecMatchLimitOne
@@ -28,7 +28,7 @@ func readPassword(for profile: Profile, named name: String) throws -> String {
     return password
 }
 
-func storePassword(_ password: String, for profile: Profile) throws {
+public func storePassword(_ password: String, for profile: Profile) throws {
     let match = keychainItem(for: profile)
     let data = Data(password.utf8)
 
@@ -46,27 +46,17 @@ func storePassword(_ password: String, for profile: Profile) throws {
 }
 
 /// Checks for the item without reading its data, so it never triggers a keychain access prompt.
-func hasPassword(for profile: Profile) -> Bool {
+public func hasPassword(for profile: Profile) -> Bool {
     SecItemCopyMatching(keychainItem(for: profile) as CFDictionary, nil) == errSecSuccess
 }
 
-func deletePassword(for profile: Profile) throws {
+public func deletePassword(for profile: Profile) throws {
     let status = SecItemDelete(keychainItem(for: profile) as CFDictionary)
     guard status == errSecSuccess || status == errSecItemNotFound else {
         throw LapinError("Keychain delete failed: \(keychainMessage(status))")
     }
 }
 
-func keychainMessage(_ status: OSStatus) -> String {
+public func keychainMessage(_ status: OSStatus) -> String {
     (SecCopyErrorMessageString(status, nil) as String?) ?? "OSStatus \(status)"
-}
-
-/// Prompts on the terminal without echoing input.
-func promptSecret(_ prompt: String) throws -> String {
-    var buffer = [CChar](repeating: 0, count: 1024)
-    guard readpassphrase(prompt, &buffer, buffer.count, RPP_REQUIRE_TTY) != nil else {
-        throw LapinError("Could not read password from terminal.")
-    }
-    defer { buffer.withUnsafeMutableBytes { _ = memset_s($0.baseAddress, $0.count, 0, $0.count) } }
-    return String(cString: buffer)
 }

@@ -1,4 +1,5 @@
 import Foundation
+import LapinCore
 
 /// Writes a new profile from the template, then opens it for editing.
 func createProfile(named name: String) throws -> Int32 {

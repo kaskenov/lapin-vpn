@@ -1,0 +1,124 @@
+import Foundation
+import LapinCore
+
+/// State shared between the reconnect loop and the signal handlers.
+final class ConnectionState {
+    private let lock = NSLock()
+    private var stopped = false
+    private var currentPid: pid_t = 0
+    private let wakeUp = DispatchSemaphore(value: 0)
+
+    var isStopped: Bool { lock.withLock { stopped } }
+
+    func setPid(_ pid: pid_t) { lock.withLock { currentPid = pid } }
+
+    /// Marks the connection as finished by the user and interrupts a pending reconnect delay.
+    func stop(forwarding signal: Int32? = nil) {
+        let pid = lock.withLock { () -> pid_t in
+            stopped = true
+            return currentPid
+        }
+        if let signal, pid > 0 { kill(pid, signal) }
+        wakeUp.signal()
+    }
+
+    /// Sleeps for the delay; returns false if the user stopped the connection meanwhile.
+    func waitBeforeReconnect(seconds: Int) -> Bool {
+        _ = wakeUp.wait(timeout: .now() + .seconds(seconds))
+        return !isStopped
+    }
+}
+
+func connect(_ profile: Profile, named name: String) throws -> Int32 {
+    let hipReport = profile.resolvedHipReport
+    for path in [profile.resolvedOpenconnectPath, profile.resolvedVpnSlicePath] + [hipReport].compactMap({ $0 }) {
+        guard FileManager.default.isExecutableFile(atPath: path) else {
+            throw LapinError("Not executable: \(path)")
+        }
+    }
+
+    // Held until lapin exits; the descriptor is intentionally never closed.
+    _ = try acquireConnectionLock(named: name)
+    for message in conflicts(with: profile, named: name) {
+        fputs("lapin: warning: \(message)\n", stderr)
+    }
+
+    if let keepAlive = profile.resolvedKeepAlive {
+        fputs("lapin: pinging \(keepAlive.host) every \(keepAlive.intervalMinutes) min to keep the session from going idle.\n", stderr)
+    }
+
+    // Read the keychain as the current user before escalating to root.
+    let password = try readPassword(for: profile, named: name)
+
+    let arguments = openconnectArguments(for: profile, hipReport: hipReport, user: NSUserName())
+
+    // Ctrl+C reaches the whole foreground process group, so sudo/openconnect get it directly.
+    // lapin installs no-op handlers (reset to default in the child) so it stays alive
+    // until openconnect has finished tearing down routes and DNS.
+    signal(SIGINT) { _ in }
+    signal(SIGTERM) { _ in }
+
+    // The main thread is blocked in waitpid, so the handlers run on a background queue.
+    let state = ConnectionState()
+    let intSource = DispatchSource.makeSignalSource(signal: SIGINT, queue: .global())
+    intSource.setEventHandler { state.stop() }
+    intSource.resume()
+    // A SIGTERM sent only to lapin (not the whole group) is forwarded; sudo relays it to openconnect.
+    let termSource = DispatchSource.makeSignalSource(signal: SIGTERM, queue: .global())
+    termSource.setEventHandler { state.stop(forwarding: SIGTERM) }
+    termSource.resume()
+
+    // Keep sudo's timestamp fresh so a reconnect hours later doesn't wait for the Mac password.
+    let sudoKeepAlive = DispatchSource.makeTimerSource(queue: .global())
+    if profile.resolvedReconnect {
+        sudoKeepAlive.schedule(deadline: .now() + 60, repeating: 60)
+        sudoKeepAlive.setEventHandler {
+            if let pid = try? spawn("/usr/bin/sudo", ["-n", "-v"], quiet: true) { _ = waitForExit(pid) }
+        }
+        sudoKeepAlive.resume()
+    }
+
+    // openconnect's dead peer detection doesn't count as activity for the gateway's idle timeout;
+    // a ping through the tunnel does. Failed pings (tunnel still coming up) are harmless.
+    let tunnelKeepAlive = DispatchSource.makeTimerSource(queue: .global())
+    if let keepAlive = profile.resolvedKeepAlive {
+        let interval = keepAlive.intervalMinutes * 60
+        tunnelKeepAlive.schedule(deadline: .now() + .seconds(interval), repeating: .seconds(interval))
+        tunnelKeepAlive.setEventHandler {
+            if let pid = try? spawn("/sbin/ping", ["-c", "1", "-t", "5", "-q", keepAlive.host], quiet: true) {
+                _ = waitForExit(pid)
+            }
+        }
+        tunnelKeepAlive.resume()
+    }
+
+    var hasConnected = false
+    var failedAttempts = 0
+    while true {
+        let startedAt = Date()
+        let pid = try startOpenconnect(arguments, password: password)
+        state.setPid(pid)
+        let status = waitForExit(pid)
+        state.setPid(0)
+
+        guard profile.resolvedReconnect, !state.isStopped else { return status }
+
+        // A session that ended within a minute most likely never worked (wrong password, bad host),
+        // so the first attempt isn't retried and repeated quick failures eventually give up.
+        let lasted = Date().timeIntervalSince(startedAt) >= 60
+        if lasted {
+            hasConnected = true
+            failedAttempts = 0
+        } else {
+            failedAttempts += 1
+        }
+        guard hasConnected, failedAttempts < 10 else {
+            if hasConnected { fputs("lapin: giving up after \(failedAttempts) failed reconnects.\n", stderr) }
+            return status
+        }
+
+        let delay = min(5 << min(failedAttempts, 4), 60)
+        fputs("lapin: connection lost (openconnect exited with \(status)); reconnecting in \(delay)s. Ctrl+C to stop.\n", stderr)
+        guard state.waitBeforeReconnect(seconds: delay) else { return status }
+    }
+}

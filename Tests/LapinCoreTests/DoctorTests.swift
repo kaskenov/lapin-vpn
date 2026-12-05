@@ -1,5 +1,5 @@
 import Testing
-@testable import lapin
+import LapinCore
 
 struct PAMLineTests {
     @Test func enablesUncommentedPamTid() {

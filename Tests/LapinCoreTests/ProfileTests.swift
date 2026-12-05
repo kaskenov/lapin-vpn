@@ -1,6 +1,6 @@
 import Foundation
 import Testing
-@testable import lapin
+import LapinCore
 
 struct ProfileURLTests {
     @Test func rejectsEmptyName() {

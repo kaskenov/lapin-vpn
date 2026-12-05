@@ -6,10 +6,12 @@ let package = Package(
     platforms: [.macOS(.v13)],
     products: [
         .executable(name: "lapin", targets: ["lapin"]),
+        .library(name: "LapinCore", targets: ["LapinCore"]),
     ],
     targets: [
-        // Same sources as the Xcode project; Security comes in through `import Security`.
-        .executableTarget(name: "lapin", path: "lapin"),
-        .testTarget(name: "lapinTests", dependencies: ["lapin"], path: "Tests/lapinTests"),
+        // Security comes in through `import Security`.
+        .target(name: "LapinCore"),
+        .executableTarget(name: "lapin", dependencies: ["LapinCore"]),
+        .testTarget(name: "LapinCoreTests", dependencies: ["LapinCore"]),
     ]
 )

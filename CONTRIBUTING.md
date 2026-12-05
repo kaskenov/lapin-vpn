@@ -1,6 +1,24 @@
 # Contributing
 
-lapin is a Swift command-line tool for macOS 13 and later. The sources live in `lapin/`. `Package.swift` is the build the tests and the release workflow use.
+lapin is a Swift command-line tool for macOS 13 and later, built with SwiftPM only.
+
+## Layout
+
+```text
+Package.swift
+Sources/
+  LapinCore/       # Profile model, keychain, lock and state files, status models,
+                   # openconnect argument building, doctor checks
+  lapin/           # CLI: command parsing, terminal output, prompts
+Tests/
+  LapinCoreTests/  # Swift Testing tests against LapinCore
+completions/       # zsh, bash, fish
+scripts/           # version, release, bump
+```
+
+`LapinCore` is the code every front-end shares: the CLI today, and later the background mode, the privileged helper, and `Lapin.app`. It does no terminal I/O (`print`, `readLine`, `fputs`): it throws errors and returns messages, and the CLI decides how to show them. The `openconnect` command line is built in one place, `openconnectArguments(for:hipReport:user:)`, so nothing that starts openconnect can drift from the CLI.
+
+New logic goes into `LapinCore` with tests; `Sources/lapin` should only parse arguments, prompt, and print.
 
 Shell completions are plain scripts in `completions/`: `_lapin` (zsh), `lapin.bash` (bash 3.2 compatible), and `lapin.fish`. They read profile names from `~/.config/lapin/*.json` themselves. When you add or rename a command, update all three. The release zip ships them next to the binary, and the Homebrew cask installs them.
 
@@ -20,7 +38,7 @@ Install the tools the CLI shells out to:
 brew install openconnect vpn-slice
 ```
 
-Command Line Tools are enough (`xcode-select --install`). Full Xcode is optional.
+Command Line Tools are enough (`xcode-select --install`).
 
 ```sh
 swift build -c release
@@ -29,26 +47,13 @@ swift test
 
 The release binary is `$(swift build -c release --show-bin-path)/lapin`. SwiftPM does not always write it to `.build/release`.
 
-Xcode: open `lapin.xcodeproj` and choose **Product ▸ Build**, or:
+To run a Debug build without installing it: `swift run lapin <arguments>`.
 
-```sh
-xcodebuild -project lapin.xcodeproj -scheme lapin -configuration Release \
-  -destination 'platform=macOS,arch=arm64' -derivedDataPath build
-```
-
-The Xcode product is `build/Build/Products/Release/lapin`.
-
-To try a Debug build without copying it on every ⌘B:
-
-```sh
-sudo ln -sf ~/Library/Developer/Xcode/DerivedData/lapin-*/Build/Products/Debug/lapin /usr/local/bin/lapin
-```
-
-The DerivedData path changes if Xcode recreates it. Run the command again when the link breaks. A Homebrew install is `$(brew --prefix)/bin/lapin`; don't point that name at a Debug build if you also want `brew upgrade` to own it.
+A Homebrew install is `$(brew --prefix)/bin/lapin`; don't replace it with a Debug build if you also want `brew upgrade` to own it.
 
 ## Version
 
-`VERSION` at the repo root is the source of truth. `lapin --version` reads `lapin/Version.swift`, which `scripts/embed-version.sh` generates:
+`VERSION` at the repo root is the source of truth. `lapin --version` reads `Sources/lapin/Version.swift`, which `scripts/embed-version.sh` generates:
 
 - On a tagged commit (`v0.2.2`), the displayed version is exactly `VERSION`.
 - On any other commit it is `X.Y.Z-dev+<git-short-sha>`.
@@ -63,7 +68,7 @@ swift build -c release
 ## Release
 
 1. Add notes under `## [Unreleased]` in `CHANGELOG.md`.
-2. Run `scripts/bump.sh patch` (or `minor` / `major`). It moves those notes into the new version section, writes `VERSION` and `lapin/Version.swift`, commits `Release X.Y.Z`, and tags `vX.Y.Z`.
+2. Run `scripts/bump.sh patch` (or `minor` / `major`). It moves those notes into the new version section, writes `VERSION` and `Sources/lapin/Version.swift`, commits `Release X.Y.Z`, and tags `vX.Y.Z`.
 3. `git push && git push origin vX.Y.Z`.
 
 `scripts/bump.sh --no-commit` and `--no-tag` preview the file changes without committing.

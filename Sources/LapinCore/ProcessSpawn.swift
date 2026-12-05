@@ -1,7 +1,7 @@
 import Foundation
 
 /// Quotes a value for `/bin/sh`, which openconnect uses to run the `-s` script.
-func shellQuote(_ value: String) -> String {
+public func shellQuote(_ value: String) -> String {
     "'" + value.replacingOccurrences(of: "'", with: "'\\''") + "'"
 }
 
@@ -11,7 +11,7 @@ func shellQuote(_ value: String) -> String {
 /// the background, so the kernel stops nano and sudo (SIGTTOU/SIGTTIN) as soon as they use the
 /// terminal, and Ctrl+C never reaches them. posix_spawn without POSIX_SPAWN_SETPGROUP avoids that.
 /// `quiet` sends stdout/stderr to /dev/null instead, for background helpers.
-func spawn(_ path: String, _ arguments: [String], standardInput: Int32? = nil, quiet: Bool = false) throws -> pid_t {
+public func spawn(_ path: String, _ arguments: [String], standardInput: Int32? = nil, quiet: Bool = false) throws -> pid_t {
     var fileActions: posix_spawn_file_actions_t?
     posix_spawn_file_actions_init(&fileActions)
     defer { posix_spawn_file_actions_destroy(&fileActions) }
@@ -51,7 +51,7 @@ func spawn(_ path: String, _ arguments: [String], standardInput: Int32? = nil, q
 }
 
 /// Waits for the child and returns its exit code, or 128 + signal number if it was killed.
-func waitForExit(_ pid: pid_t) -> Int32 {
+public func waitForExit(_ pid: pid_t) -> Int32 {
     var status: Int32 = 0
     while waitpid(pid, &status, 0) == -1 {
         guard errno == EINTR else { return 1 }

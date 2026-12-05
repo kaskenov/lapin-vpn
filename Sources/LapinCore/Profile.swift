@@ -1,42 +1,42 @@
 import Foundation
 
 /// A VPN profile loaded from `~/.config/lapin/<profile>.json`.
-struct Profile: Decodable {
-    let host: String
-    let username: String
-    let keychainAccount: String
-    let keychainService: String
+public struct Profile: Decodable {
+    public let host: String
+    public let username: String
+    public let keychainAccount: String
+    public let keychainService: String
     /// Subnets (CIDR) routed through the VPN.
-    let routes: [String]
+    public let routes: [String]
     /// Exact hostnames resolved via the VPN's DNS at connect time, added to /etc/hosts and routed.
-    let hosts: [String]
+    public let hosts: [String]
 
     // Optional overrides; defaults are applied when omitted.
-    let `protocol`: String?
-    let openconnectPath: String?
-    let vpnSlicePath: String?
+    public let `protocol`: String?
+    public let openconnectPath: String?
+    public let vpnSlicePath: String?
     /// Script that answers GlobalProtect HIP checks; "" turns it off.
-    let hipReport: String?
+    public let hipReport: String?
     /// Log in again when openconnect gives up on the session (e.g. "Cookie was rejected").
-    let reconnect: Bool?
+    public let reconnect: Bool?
     /// Passed to openconnect as-is, before the host.
-    let openconnectArguments: [String]?
+    public let openconnectArguments: [String]?
     /// Periodic ping through the tunnel so the gateway's idle timeout doesn't end the session.
-    let keepAlive: KeepAlive?
+    public let keepAlive: KeepAlive?
 
-    struct KeepAlive: Decodable {
-        let host: String?
-        let intervalMinutes: Int?
+    public struct KeepAlive: Decodable {
+        public let host: String?
+        public let intervalMinutes: Int?
     }
 
-    var resolvedProtocol: String { `protocol` ?? "gp" }
-    var resolvedOpenconnectPath: String { openconnectPath ?? defaultOpenconnectPath }
-    var resolvedVpnSlicePath: String { vpnSlicePath ?? defaultVpnSlicePath }
-    var resolvedReconnect: Bool { reconnect ?? true }
+    public var resolvedProtocol: String { `protocol` ?? "gp" }
+    public var resolvedOpenconnectPath: String { openconnectPath ?? defaultOpenconnectPath }
+    public var resolvedVpnSlicePath: String { vpnSlicePath ?? defaultVpnSlicePath }
+    public var resolvedReconnect: Bool { reconnect ?? true }
 
     /// Without a HIP report many GlobalProtect gateways drop the session at the first HIP check,
     /// so `gp` profiles use openconnect's bundled hipreport.sh unless told otherwise.
-    var resolvedHipReport: String? {
+    public var resolvedHipReport: String? {
         if let hipReport { return hipReport.isEmpty ? nil : hipReport }
         guard resolvedProtocol == "gp" else { return nil }
         return FileManager.default.isExecutableFile(atPath: defaultBundledHipReportPath)
@@ -45,7 +45,7 @@ struct Profile: Decodable {
 
     /// The host to ping and the interval in minutes, or nil when keepalive is off or has no host.
     /// Without an explicit host, the first VPN host or the address of the first route is used.
-    var resolvedKeepAlive: (host: String, intervalMinutes: Int)? {
+    public var resolvedKeepAlive: (host: String, intervalMinutes: Int)? {
         guard let keepAlive else { return nil }
         let host = keepAlive.host
             ?? hosts.first
@@ -55,7 +55,7 @@ struct Profile: Decodable {
     }
 }
 
-func profileURL(named name: String) throws -> URL {
+public func profileURL(named name: String) throws -> URL {
     // Profile names map directly to file names, so keep them to a single path component.
     guard !name.isEmpty, !name.contains("/"), !name.hasPrefix("."), !name.hasPrefix("-") else {
         throw LapinError("Invalid profile name '\(name)'.")
@@ -66,7 +66,7 @@ func profileURL(named name: String) throws -> URL {
     return configDirectory.appendingPathComponent("\(name).json")
 }
 
-func loadProfile(named name: String) throws -> Profile {
+public func loadProfile(named name: String) throws -> Profile {
     let url = try profileURL(named: name)
     guard FileManager.default.fileExists(atPath: url.path) else {
         throw LapinError("Profile '\(name)' not found. Create it with 'lapin create \(name)'.")
@@ -92,7 +92,7 @@ func loadProfile(named name: String) throws -> Profile {
     return profile
 }
 
-func describe(_ error: DecodingError) -> String {
+public func describe(_ error: DecodingError) -> String {
     switch error {
     case .keyNotFound(let key, _):
         return "missing key '\(key.stringValue)'"
@@ -106,7 +106,7 @@ func describe(_ error: DecodingError) -> String {
     }
 }
 
-func profileTemplate(named name: String) -> String {
+public func profileTemplate(named name: String) -> String {
     """
     {
       "host": "vpn.example.com",
@@ -122,7 +122,7 @@ func profileTemplate(named name: String) -> String {
 
 /// Parses the profile argument of a command: a positional `<name>`, or the undocumented
 /// `--config=<name>` / `--config <name>` / `-c <name>` for scripts. Returns nil if none was given.
-func profileArgument(from arguments: [String]) throws -> String? {
+public func profileArgument(from arguments: [String]) throws -> String? {
     var name: String?
     func setName(_ value: String) throws {
         guard name == nil else { throw LapinError("Only one profile can be given. See 'lapin help'.") }
@@ -149,7 +149,7 @@ func profileArgument(from arguments: [String]) throws -> String? {
 }
 
 /// Names of all `*.json` profiles in the config directory, sorted.
-func profileNames() -> [String] {
+public func profileNames() -> [String] {
     let files = (try? FileManager.default.contentsOfDirectory(atPath: configDirectory.path)) ?? []
     return files
         .filter { $0.hasSuffix(".json") && !$0.hasPrefix(".") }

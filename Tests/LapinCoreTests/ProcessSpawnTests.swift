@@ -1,5 +1,5 @@
 import Testing
-@testable import lapin
+import LapinCore
 
 struct ShellQuoteTests {
     @Test func wrapsPlainPath() {

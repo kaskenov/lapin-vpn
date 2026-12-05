@@ -1,6 +1,5 @@
 import Foundation
-
-// Source layout: Config, Profile, Commands, Keychain, Doctor, Connect, ProcessSpawn, Version — one executable target.
+import LapinCore
 
 func printUsage() {
     print("""

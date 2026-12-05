@@ -7,6 +7,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Changed
+
+- Internal restructuring: the shared code (profiles, keychain, locks, openconnect arguments, doctor checks) is now a `LapinCore` library in `Sources/LapinCore`, and the CLI in `Sources/lapin` is a thin front-end on top of it. The Xcode project is gone; lapin builds with SwiftPM only. No change in behaviour.
+
 ## [0.4.0] - 2026-12-05
 
 ### Added
