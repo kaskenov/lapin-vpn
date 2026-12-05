@@ -7,6 +7,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.6.0] - 2026-12-05
+
 ### Added
 
 - One-time codes: with `"mfa": "prompt"`, lapin asks on the terminal for the code the server wants after the password and passes it to openconnect; the code is never stored. Reconnects wait for Enter, and a mistyped code can be tried again.
