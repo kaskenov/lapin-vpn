@@ -22,8 +22,23 @@ _lapin() {
     fi
 
     case "${COMP_WORDS[1]}" in
-        connect|edit|remove|show|copy|rename)
+        edit|copy|rename)
             [ "$COMP_CWORD" -eq 2 ] && COMPREPLY=( $(compgen -W "$(_lapin_profiles)" -- "$cur") )
+            ;;
+        connect|show)
+            case "$cur" in
+                -*) COMPREPLY=( $(compgen -W "--json" -- "$cur") ) ;;
+                *) COMPREPLY=( $(compgen -W "$(_lapin_profiles)" -- "$cur") ) ;;
+            esac
+            ;;
+        remove)
+            case "$cur" in
+                -*) COMPREPLY=( $(compgen -W "-y" -- "$cur") ) ;;
+                *) COMPREPLY=( $(compgen -W "$(_lapin_profiles)" -- "$cur") ) ;;
+            esac
+            ;;
+        list|doctor)
+            COMPREPLY=( $(compgen -W "--json" -- "$cur") )
             ;;
         status)
             case "$cur" in

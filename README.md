@@ -91,16 +91,18 @@ If the profile has no saved VPN password, lapin asks for it first (hidden input)
 | `lapin create [profile]` | Create a profile from the template and open it in the editor |
 | `lapin edit [profile]` | Open an existing profile in the editor |
 | `lapin password [profile] [--stdin]` | Save the profile's VPN password in the keychain. `--stdin` reads it from the first line of stdin instead of the terminal |
-| `lapin show [profile]` | Print the profile as JSON with every default filled in (protocol, tool paths, HIP report, reconnect, keepAlive): what lapin will actually use. Never prints the password |
+| `lapin show [profile] [--json]` | Print the profile as JSON with every default filled in (protocol, tool paths, HIP report, reconnect, keepAlive): what lapin will actually use. Never prints the password |
 | `lapin copy <from> <to>` | Copy a profile. The copy gets `keychainService` `lapin.<to>` and a copy of the saved password (macOS may ask once for keychain access) |
 | `lapin rename <from> <to>` | Like `copy`, then remove the old profile and its keychain item. Refused while `<from>` is connected |
-| `lapin list` | Show all profiles, whether a password is saved, and which are connected |
+| `lapin list [--json]` | Show all profiles, whether a password is saved, and which are connected |
 | `lapin status [profile] [--verify] [--json]` | Show the tunnel interface, uptime, reconnects, routes, and `/etc/hosts` entries of connected profiles ([details](#check-the-tunnel)) |
-| `lapin doctor` | Check Homebrew tools, sudo, profiles, keychain passwords, stale `/etc/hosts` entries, and overlapping routes or hosts |
+| `lapin doctor [--json]` | Check Homebrew tools, sudo, profiles, keychain passwords, stale `/etc/hosts` entries, and overlapping routes or hosts |
 | `lapin cleanup [-y]` | Remove `/etc/hosts` entries that `vpn-slice` left behind after a crash, `kill -9`, or power loss. Lists them and asks first (`-y` skips the question) |
-| `lapin remove <profile>` | Delete the profile and its saved password (asks first; refused while connected) |
+| `lapin remove <profile> [-y]` | Delete the profile and its saved password (asks first unless `-y`; refused while connected) |
 | `lapin help`, `-h`, `--help` | Show help |
 | `lapin --version`, `-v` | Show the version |
+
+Scripts and front-ends: `--json` on `list`, `show`, `status`, and `doctor` prints machine-readable output, and errors as JSON too. `--non-interactive` (implied when stdin isn't a terminal) makes lapin fail with exit code 3 instead of asking for anything. Formats and exit codes are in [docs/cli-interface.md](docs/cli-interface.md).
 
 `[profile]` defaults to `default`. The command names (`connect`, `create`, `edit`, `password`, `show`, `copy`, `rename`, `list`, `status`, `doctor`, `cleanup`, `remove`, `help`) can't be used as profile names.
 
@@ -190,7 +192,7 @@ work  ● connected since 09:12 (2h 14m)
 
 For each connected profile (or only the one you name) it shows the tunnel interface and its address, how long lapin has been connected and how often it reconnected, whether each route in the profile goes through the tunnel, and the `/etc/hosts` entries `vpn-slice` added for that tunnel. It doesn't need `sudo`.
 
-- `lapin status --verify` exits with status 1 if a route or host doesn't go through its tunnel, a profile host has no `/etc/hosts` entry, or a named profile isn't connected. Use it in scripts.
+- `lapin status --verify` exits with status 1 if a route or host doesn't go through its tunnel or a profile host has no `/etc/hosts` entry. Use it in scripts. A named profile that isn't connected exits with status 4, with or without `--verify`.
 - `lapin status --json` prints the same as JSON ([format below](#status-json)).
 
 `curl ifconfig.me` should still show your normal public IP: traffic outside the profile's routes doesn't go through the VPN.

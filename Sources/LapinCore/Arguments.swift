@@ -12,7 +12,7 @@ public struct ParsedArguments: Equatable {
 
     /// The one profile given, or nil if none was.
     public func singleProfile() throws -> String? {
-        guard profiles.count <= 1 else { throw LapinError("Only one profile can be given. See 'lapin help'.") }
+        guard profiles.count <= 1 else { throw LapinError("Only one profile can be given. See 'lapin help'.", kind: .usage) }
         return profiles.first
     }
 
@@ -30,12 +30,12 @@ public func parseArguments(_ arguments: [String], flags allowedFlags: Set<String
             parsed.profiles.append(String(argument.dropFirst("--config=".count)))
         } else if argument == "--config" || argument == "-c" {
             index += 1
-            guard index < arguments.count else { throw LapinError("\(argument) requires a profile name.") }
+            guard index < arguments.count else { throw LapinError("\(argument) requires a profile name.", kind: .usage) }
             parsed.profiles.append(arguments[index])
         } else if allowedFlags.contains(argument) {
             parsed.flags.insert(argument)
         } else if argument.hasPrefix("-") {
-            throw LapinError("Unknown option '\(argument)'. See 'lapin help'.")
+            throw LapinError("Unknown option '\(argument)'. See 'lapin help'.", kind: .usage)
         } else {
             parsed.profiles.append(argument)
         }

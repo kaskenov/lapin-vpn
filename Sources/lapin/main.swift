@@ -11,22 +11,26 @@ func printUsage() {
       lapin password [profile] [--stdin]
                                     Save the profile's VPN password in the keychain;
                                     --stdin reads it from the first line of stdin
-      lapin show [profile]          Print the profile with defaults filled in (never the password)
+      lapin show [profile] [--json] Print the profile with defaults filled in (never the password)
       lapin copy <from> <to>        Copy a profile and its saved password
       lapin rename <from> <to>      Rename a profile and move its saved password
-      lapin list                    Show all profiles and whether a password is saved
+      lapin list [--json]           Show all profiles and whether a password is saved
       lapin status [profile] [--verify] [--json]
                                     Show tunnel interface, uptime, routes, and hosts of connected
                                     profiles; --verify fails unless everything goes through the
-                                    tunnel; --json prints machine-readable output
-      lapin doctor                  Check dependencies, profiles, and common misconfiguration
+                                    tunnel
+      lapin doctor [--json]         Check dependencies, profiles, and common misconfiguration
       lapin cleanup [-y]            Remove /etc/hosts entries left behind by crashed tunnels
-      lapin remove <profile>        Delete the profile and its saved password
+      lapin remove <profile> [-y]   Delete the profile and its saved password
       lapin help, -h, --help        Show this help
       lapin --version, -v           Show the version
 
     [profile] defaults to "default". Profiles live in ~/.config/lapin/.
     Run lapin without sudo; it calls sudo for openconnect itself.
+
+    For scripts and front-ends: --json prints machine-readable output (errors too), and
+    --non-interactive (implied when stdin isn't a terminal) fails with exit code 3 instead of
+    asking. Formats and exit codes: docs/cli-interface.md.
 
     Getting started:
       lapin create work             # fill in host, username, routes, hosts
@@ -36,12 +40,18 @@ func printUsage() {
 }
 
 func run() -> Int32 {
-    let arguments = Array(CommandLine.arguments.dropFirst())
+    var arguments = Array(CommandLine.arguments.dropFirst())
+    if arguments.contains("--non-interactive") {
+        isInteractive = false
+        arguments.removeAll { $0 == "--non-interactive" }
+    }
+    // With --json, errors are printed as JSON on stdout too, so a program reads one format.
+    let json = arguments.contains("--json")
 
     // Under sudo the login keychain isn't reachable, so refuse early with a clear message.
     if getuid() == 0 {
         fputs("lapin: run without sudo; it will ask for your password when starting openconnect.\n", stderr)
-        return 1
+        return ExitCode.failure
     }
 
     let commandArguments = Array(arguments.dropFirst())
@@ -54,7 +64,8 @@ func run() -> Int32 {
             print("lapin \(LapinVersion.current)")
             return 0
         case "connect":
-            let name = try profileArgument(from: commandArguments) ?? "default"
+            let parsed = try parseArguments(commandArguments, flags: ["--json"])
+            let name = try parsed.singleProfile() ?? "default"
             return try connect(loadProfilePrintingWarnings(named: name), named: name)
         case "create":
             return try createProfile(named: profileArgument(from: commandArguments) ?? "default")
@@ -64,43 +75,53 @@ func run() -> Int32 {
             let parsed = try parseArguments(commandArguments, flags: ["--stdin"])
             return try savePassword(named: parsed.singleProfile() ?? "default", fromStandardInput: parsed.has("--stdin"))
         case "show":
-            let profile = try loadProfilePrintingWarnings(named: profileArgument(from: commandArguments) ?? "default")
-            print(try ResolvedProfile(profile).json())
+            let parsed = try parseArguments(commandArguments, flags: ["--json"])
+            let name = try parsed.singleProfile() ?? "default"
+            let profile = ResolvedProfile(try loadProfilePrintingWarnings(named: name))
+            print(json ? try prettyJSON(ShowReport(name: name, profile: profile)) : try profile.json())
             return 0
         case "copy", "rename":
             let command = arguments[0]
             let profiles = try parseArguments(commandArguments).profiles
             guard profiles.count == 2 else {
-                throw LapinError("Usage: 'lapin \(command) <from> <to>'.")
+                throw LapinError("Usage: 'lapin \(command) <from> <to>'.", kind: .usage)
             }
             return try copyOrRename(from: profiles[0], to: profiles[1], rename: command == "rename")
         case "status":
             let parsed = try parseArguments(commandArguments, flags: ["--verify", "--json"])
-            return try showStatus(named: parsed.singleProfile(), verify: parsed.has("--verify"), json: parsed.has("--json"))
+            return try showStatus(named: parsed.singleProfile(), verify: parsed.has("--verify"), json: json)
         case "cleanup":
             let parsed = try parseArguments(commandArguments, flags: ["-y", "--yes"])
-            guard parsed.profiles.isEmpty else { throw LapinError("'cleanup' takes no profile.") }
+            guard parsed.profiles.isEmpty else { throw LapinError("'cleanup' takes no profile.", kind: .usage) }
             return try cleanup(skipQuestion: parsed.has("-y") || parsed.has("--yes"))
         case "list":
-            guard commandArguments.isEmpty else { throw LapinError("'list' takes no arguments.") }
-            return listProfiles()
+            let parsed = try parseArguments(commandArguments, flags: ["--json"])
+            guard parsed.profiles.isEmpty else { throw LapinError("'list' takes no profile.", kind: .usage) }
+            return try listProfiles(json: json)
         case "doctor":
-            guard commandArguments.isEmpty else { throw LapinError("'doctor' takes no arguments.") }
-            return runDoctor()
+            let parsed = try parseArguments(commandArguments, flags: ["--json"])
+            guard parsed.profiles.isEmpty else { throw LapinError("'doctor' takes no profile.", kind: .usage) }
+            return try runDoctor(json: json)
         case "remove":
+            let parsed = try parseArguments(commandArguments, flags: ["-y", "--yes"])
             // No default here: removing should always name its target explicitly.
-            guard let name = try profileArgument(from: commandArguments) else {
-                throw LapinError("Specify the profile to remove: 'lapin remove <profile>'.")
+            guard let name = try parsed.singleProfile() else {
+                throw LapinError("Specify the profile to remove: 'lapin remove <profile>'.", kind: .usage)
             }
-            return try removeProfile(named: name)
+            return try removeProfile(named: name, skipQuestion: parsed.has("-y") || parsed.has("--yes"))
         default:
             // `lapin`, `lapin <profile>` or `lapin --config=<profile>`: shorthand for connect.
-            let name = try profileArgument(from: arguments) ?? "default"
+            let parsed = try parseArguments(arguments, flags: ["--json"])
+            let name = try parsed.singleProfile() ?? "default"
             return try connect(loadProfilePrintingWarnings(named: name), named: name)
         }
     } catch {
-        fputs("lapin: \(error)\n", stderr)
-        return 1
+        if json, let output = try? prettyJSON(ErrorReport(error)) {
+            print(output)
+        } else {
+            fputs("lapin: \(error)\n", stderr)
+        }
+        return (error as? LapinError)?.exitCode ?? ExitCode.failure
     }
 }
 

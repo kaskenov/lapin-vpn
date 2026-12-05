@@ -34,4 +34,6 @@ complete -c lapin -n __lapin_needs_profile -a '(__lapin_profiles)' -d Profile
 complete -c lapin -n '__fish_seen_subcommand_from password' -l stdin -d 'Read the password from stdin'
 complete -c lapin -n '__fish_seen_subcommand_from status' -l verify -d 'Fail unless everything goes through the tunnel'
 complete -c lapin -n '__fish_seen_subcommand_from status' -l json -d 'Machine-readable output'
-complete -c lapin -n '__fish_seen_subcommand_from cleanup' -s y -l yes -d "Don't ask before removing"
+complete -c lapin -n '__fish_seen_subcommand_from cleanup remove' -s y -l yes -d "Don't ask before removing"
+complete -c lapin -n '__fish_seen_subcommand_from list show doctor connect' -l json -d 'Machine-readable output'
+complete -c lapin -l non-interactive -d 'Never ask; fail with exit code 3 instead'

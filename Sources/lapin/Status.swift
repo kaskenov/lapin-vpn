@@ -25,7 +25,7 @@ func showStatus(named name: String?, verify: Bool, json: Bool) throws -> Int32 {
 
     if let name, report.profiles.first?.connected != true {
         if !json { fputs("lapin: '\(name)' is not connected.\n", stderr) }
-        return 1
+        return ExitCode.notConnected
     }
     if verify, !report.profiles.allSatisfy(\.verified) {
         if !json { fputs("lapin: some routes or hosts don't go through their tunnel.\n", stderr) }

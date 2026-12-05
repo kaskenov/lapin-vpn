@@ -25,6 +25,7 @@ func editProfile(named name: String) throws -> Int32 {
         throw LapinError("Profile '\(name)' not found. Create it with 'lapin create \(name)'.")
     }
 
+    try requireInteractive(for: "editor", "No terminal for the editor; use 'lapin edit \(name) --from-json -' or 'lapin set'.")
     let environmentEditor = ProcessInfo.processInfo.environment["EDITOR"] ?? ""
     let editor = environmentEditor.isEmpty ? "nano" : environmentEditor
 
@@ -66,6 +67,7 @@ func savePassword(named name: String, fromStandardInput: Bool) throws -> Int32 {
         }
         password = line
     } else {
+        try requireInteractive(for: "password", "No terminal to ask for the password; use 'lapin password \(name) --stdin'.")
         password = try promptSecret("VPN password for \(profile.username)@\(profile.host): ")
     }
     guard !password.isEmpty else { throw LapinError("Empty password, nothing saved.") }
@@ -74,8 +76,12 @@ func savePassword(named name: String, fromStandardInput: Bool) throws -> Int32 {
     return 0
 }
 
-func listProfiles() -> Int32 {
+func listProfiles(json: Bool) throws -> Int32 {
     let names = profileNames()
+    if json {
+        print(try prettyJSON(ProfileListReport(profiles: names.map(profileListEntry(named:)))))
+        return 0
+    }
     guard !names.isEmpty else {
         print("No profiles yet. Create one with 'lapin create <profile>'.")
         return 0
@@ -83,21 +89,24 @@ func listProfiles() -> Int32 {
     let width = names.map(\.count).max() ?? 0
     for name in names {
         let padded = name.padding(toLength: width, withPad: " ", startingAt: 0)
-        do {
-            let profile = try loadProfile(named: name)
-            let mark = profile.passwordCommand != nil ? "✓ password from command"
-                : hasPassword(for: profile) ? "✓" : "✗ no password"
-            let state = isConnected(named: name) ? "  ● connected" : ""
-            print("  \(padded)  \(profile.host)  \(mark)\(state)")
-        } catch {
-            print("  \(padded)  invalid: \(error)")
+        let entry = profileListEntry(named: name)
+        guard let host = entry.host, let password = entry.password else {
+            print("  \(padded)  invalid: \(entry.error ?? "unknown error")")
+            continue
         }
+        let mark: String
+        switch password {
+        case .command: mark = "✓ password from command"
+        case .keychain: mark = "✓"
+        case .none: mark = "✗ no password"
+        }
+        print("  \(padded)  \(host)  \(mark)\(entry.connected ? "  ● connected" : "")")
     }
     return 0
 }
 
 /// Deletes the profile file and its keychain password after confirmation.
-func removeProfile(named name: String) throws -> Int32 {
+func removeProfile(named name: String, skipQuestion: Bool) throws -> Int32 {
     let url = try profileURL(named: name)
     guard FileManager.default.fileExists(atPath: url.path) else {
         throw LapinError("Profile '\(name)' not found.")
@@ -108,11 +117,14 @@ func removeProfile(named name: String) throws -> Int32 {
     // A broken profile can still be removed; only the keychain cleanup needs it to parse.
     let profile = try? loadProfile(named: name)
 
-    print("Remove profile '\(name)' and its saved password? [y/N] ", terminator: "")
-    fflush(stdout)
-    guard let answer = readLine()?.lowercased(), answer == "y" || answer == "yes" else {
-        print("Cancelled.")
-        return 1
+    if !skipQuestion {
+        try requireInteractive(for: "confirmation", "Removing '\(name)' needs confirmation; add -y to skip the question.")
+        print("Remove profile '\(name)' and its saved password? [y/N] ", terminator: "")
+        fflush(stdout)
+        guard let answer = readLine()?.lowercased(), answer == "y" || answer == "yes" else {
+            print("Cancelled.")
+            return 1
+        }
     }
 
     if let profile {
@@ -162,6 +174,7 @@ func cleanup(skipQuestion: Bool) throws -> Int32 {
     }
 
     if !skipQuestion {
+        try requireInteractive(for: "confirmation", "Removing them needs confirmation; add -y to skip the question.")
         print("Remove \(stale.count == 1 ? "it" : "them")? sudo will ask for your Mac password. [y/N] ", terminator: "")
         fflush(stdout)
         guard let answer = readLine()?.lowercased(), answer == "y" || answer == "yes" else {

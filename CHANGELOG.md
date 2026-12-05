@@ -7,6 +7,17 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+
+- `--json` for `list`, `show`, and `doctor`, like `status`. Each document has `"schemaVersion": 1`; with `--json`, errors are printed as JSON on stdout too. The formats are documented in [docs/cli-interface.md](docs/cli-interface.md).
+- Documented exit codes: 0 success, 1 error, 2 usage error, 3 input needed, 4 not connected.
+- `--non-interactive` (implied when stdin isn't a terminal): lapin never asks and exits with code 3, naming what it needed (`password`, `otp`, `confirmation`, `editor`).
+- `lapin remove -y` skips the question.
+
+### Changed
+
+- `lapin status <profile>` exits with 4 instead of 1 when the profile isn't connected. Unknown options and wrong argument counts exit with 2.
+
 ## [0.6.0] - 2026-12-05
 
 ### Added

@@ -187,8 +187,8 @@ func connect(_ profile: Profile, named name: String) throws -> Int32 {
         }
     }
 
-    if profile.promptsForCode, isatty(STDIN_FILENO) != 1 {
-        throw LapinError("'\(name)' has mfa: \"prompt\", which needs a terminal to ask for the one-time code.")
+    if profile.promptsForCode {
+        try requireInteractive(for: "otp", "'\(name)' has mfa: \"prompt\", which needs a terminal to ask for the one-time code.")
     }
 
     // Held until lapin exits; the descriptor is intentionally never closed.
@@ -227,9 +227,7 @@ func connect(_ profile: Profile, named name: String) throws -> Int32 {
     if let savedPassword {
         password = savedPassword
     } else {
-        guard isatty(STDIN_FILENO) == 1 else {
-            throw LapinError("No saved password for '\(name)'. Run 'lapin password \(name)' first.")
-        }
+        try requireInteractive(for: "password", "No saved password for '\(name)'. Run 'lapin password \(name)' first.")
         password = try promptSecret("VPN password for \(profile.username)@\(profile.host) (not saved): ")
         guard !password.isEmpty else { throw LapinError("Empty password, not connecting.") }
     }
@@ -243,6 +241,7 @@ func connect(_ profile: Profile, named name: String) throws -> Int32 {
 
 /// Once a typed password has worked, asks whether to keep it in the keychain.
 private func offerToSave(_ password: String, for profile: Profile, named name: String) {
+    guard isInteractive else { return }
     // The connection is over, so Ctrl+C may end lapin again instead of being swallowed.
     signal(SIGINT, SIG_DFL)
     print("Save the VPN password for '\(name)' in the keychain? [y/N] ", terminator: "")

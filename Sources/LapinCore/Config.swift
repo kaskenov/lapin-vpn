@@ -1,8 +1,80 @@
 import Foundation
 
+/// lapin's exit codes, documented in docs/cli-interface.md. Programs may rely on them.
+public enum ExitCode {
+    public static let ok: Int32 = 0
+    public static let failure: Int32 = 1
+    public static let usage: Int32 = 2
+    /// lapin needed a password, code, or confirmation and wasn't allowed to ask.
+    public static let needsInput: Int32 = 3
+    public static let notConnected: Int32 = 4
+}
+
 public struct LapinError: Error, CustomStringConvertible {
+    public enum Kind: Equatable {
+        case failure
+        case usage
+        /// What's missing: `password`, `otp`, or `confirmation`.
+        case needsInput(String)
+        case notConnected
+    }
+
     public let description: String
-    public init(_ description: String) { self.description = description }
+    public let kind: Kind
+
+    public init(_ description: String, kind: Kind = .failure) {
+        self.description = description
+        self.kind = kind
+    }
+
+    public var exitCode: Int32 {
+        switch kind {
+        case .failure: return ExitCode.failure
+        case .usage: return ExitCode.usage
+        case .needsInput: return ExitCode.needsInput
+        case .notConnected: return ExitCode.notConnected
+        }
+    }
+}
+
+/// What lapin prints on stdout instead of the error message when called with `--json`.
+public struct ErrorReport: Encodable {
+    public let schemaVersion = 1
+    public let error: Details
+
+    public struct Details: Encodable {
+        /// `error`, `usage`, `needs_input`, or `not_connected`.
+        public let code: String
+        public let message: String
+        /// With `needs_input`: `password`, `otp`, or `confirmation`; otherwise null.
+        public let input: String?
+
+        private enum CodingKeys: String, CodingKey { case code, message, input }
+
+        public func encode(to encoder: Encoder) throws {
+            var container = encoder.container(keyedBy: CodingKeys.self)
+            try container.encode(code, forKey: .code)
+            try container.encode(message, forKey: .message)
+            try container.encode(input, forKey: .input)
+        }
+    }
+
+    public init(_ error: Error) {
+        let lapinError = error as? LapinError ?? LapinError("\(error)")
+        let code: String
+        var input: String?
+        switch lapinError.kind {
+        case .failure: code = "error"
+        case .usage: code = "usage"
+        case .needsInput(let what):
+            code = "needs_input"
+            input = what
+        case .notConnected: code = "not_connected"
+        }
+        self.error = Details(code: code, message: lapinError.description, input: input)
+    }
+
+    private enum CodingKeys: String, CodingKey { case schemaVersion, error }
 }
 
 public let configDirectory = FileManager.default.homeDirectoryForCurrentUser

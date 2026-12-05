@@ -36,6 +36,20 @@ public struct DoctorProfileReport {
     public let connected: Bool
     public let notes: [String]
     public let findings: [DoctorLine]
+
+    public init(
+        name: String, gateway: String, configOK: Bool, passwordSaved: Bool,
+        passwordFromCommand: Bool, connected: Bool, notes: [String], findings: [DoctorLine]
+    ) {
+        self.name = name
+        self.gateway = gateway
+        self.configOK = configOK
+        self.passwordSaved = passwordSaved
+        self.passwordFromCommand = passwordFromCommand
+        self.connected = connected
+        self.notes = notes
+        self.findings = findings
+    }
 }
 
 public func doctorProfileReport(named name: String) -> DoctorProfileReport {

@@ -44,40 +44,37 @@ func printDoctorProfileTable(_ reports: [DoctorProfileReport]) {
     }
 }
 
-func runDoctor() -> Int32 {
-    var failures = 0
-    var warnings = 0
+private let overlapsTitle = "Overlaps between profiles"
 
-    func record(_ line: DoctorLine) {
-        line.emit()
-        if line.isFailure { failures += 1 }
-        if case .warn = line { warnings += 1 }
-    }
+/// Runs every check; the human-readable output and `--json` render the same report.
+func doctorReport() -> DoctorReport {
+    var sections: [DoctorSection] = []
 
-    print("VPN tools (default Homebrew paths)")
+    var tools = DoctorSection(title: "VPN tools (default Homebrew paths)")
     switch homebrewPrefix.source {
-    case .environment: record(.ok("Homebrew prefix: \(homebrewPrefix.path) (from $HOMEBREW_PREFIX)"))
-    case .standardLocation: record(.ok("Homebrew prefix: \(homebrewPrefix.path)"))
-    case .brewCommand: record(.ok("Homebrew prefix: \(homebrewPrefix.path) (from brew --prefix)"))
-    case .fallback: record(.warn("Homebrew not found; assuming \(homebrewPrefix.path) (install from https://brew.sh)"))
+    case .environment: tools.checks.append(.ok("Homebrew prefix: \(homebrewPrefix.path) (from $HOMEBREW_PREFIX)"))
+    case .standardLocation: tools.checks.append(.ok("Homebrew prefix: \(homebrewPrefix.path)"))
+    case .brewCommand: tools.checks.append(.ok("Homebrew prefix: \(homebrewPrefix.path) (from brew --prefix)"))
+    case .fallback: tools.checks.append(.warn("Homebrew not found; assuming \(homebrewPrefix.path) (install from https://brew.sh)"))
     }
-    record(doctorCheckExecutable(at: defaultOpenconnectPath, name: "openconnect"))
-    record(doctorCheckExecutable(at: defaultVpnSlicePath, name: "vpn-slice"))
-    record(doctorCheckExecutable(at: defaultBundledHipReportPath, name: "hipreport.sh (GlobalProtect)"))
+    tools.checks.append(doctorCheckExecutable(at: defaultOpenconnectPath, name: "openconnect"))
+    tools.checks.append(doctorCheckExecutable(at: defaultVpnSlicePath, name: "vpn-slice"))
+    tools.checks.append(doctorCheckExecutable(at: defaultBundledHipReportPath, name: "hipreport.sh (GlobalProtect)"))
+    sections.append(tools)
 
-    print("\nSudo")
+    var sudo = DoctorSection(title: "Sudo")
     if let pid = try? spawn("/usr/bin/sudo", ["-n", "-v"], quiet: true) {
         let status = waitForExit(pid)
         if status == 0 {
-            record(.ok("cached credentials (sudo -n -v); connect and reconnect won't stop for your Mac password"))
+            sudo.checks.append(.ok("cached credentials (sudo -n -v); connect and reconnect won't stop for your Mac password"))
         } else {
-            record(.warn("no cached sudo credentials; run 'sudo -v' before connecting if you want fewer prompts"))
+            sudo.checks.append(.warn("no cached sudo credentials; run 'sudo -v' before connecting if you want fewer prompts"))
         }
     } else {
-        record(.fail("could not run sudo"))
+        sudo.checks.append(.fail("could not run sudo"))
     }
     if let missing = brokenSudoPamModuleLine() {
-        record(.fail("sudo_local references missing module \(missing) (sudo is broken until you install it or remove the line)"))
+        sudo.checks.append(.fail("sudo_local references missing module \(missing) (sudo is broken until you install it or remove the line)"))
     }
     switch sudoUsesTouchID() {
     case .some(true):
@@ -86,59 +83,75 @@ func runDoctor() -> Int32 {
            sudoLocal.contains("pam_reattach") {
             touchIdDetail += " (includes pam_reattach for IDE/tmux)"
         }
-        record(.ok("Touch ID (or Apple Watch) is enabled for sudo\(touchIdDetail)"))
+        sudo.checks.append(.ok("Touch ID (or Apple Watch) is enabled for sudo\(touchIdDetail)"))
     case .some(false):
-        record(.warn("Touch ID for sudo is off; uncomment pam_tid.so in /etc/pam.d/sudo_local if you want it"))
+        sudo.checks.append(.warn("Touch ID for sudo is off; uncomment pam_tid.so in /etc/pam.d/sudo_local if you want it"))
     case .none:
-        record(.warn("could not read /etc/pam.d/sudo_local"))
+        sudo.checks.append(.warn("could not read /etc/pam.d/sudo_local"))
     }
+    sections.append(sudo)
 
-    print("\nConfig directory")
+    var config = DoctorSection(title: "Config directory")
     if FileManager.default.fileExists(atPath: configDirectory.path) {
-        record(.ok(configDirectory.path))
+        config.checks.append(.ok(configDirectory.path))
     } else {
-        record(.warn("\(configDirectory.path) does not exist yet; 'lapin create' will create it"))
+        config.checks.append(.warn("\(configDirectory.path) does not exist yet; 'lapin create' will create it"))
     }
+    sections.append(config)
 
-    print("\n/etc/hosts")
+    var hostsFile = DoctorSection(title: "/etc/hosts")
     let stale = findStaleHostsEntries().stale
     if stale.isEmpty {
-        record(.ok("no stale vpn-slice entries"))
+        hostsFile.checks.append(.ok("no stale vpn-slice entries"))
     } else {
         let interfaces = Set(stale.map(\.entry.interface)).sorted().joined(separator: ", ")
-        record(.warn("\(stale.count) stale vpn-slice entr\(stale.count == 1 ? "y" : "ies") from \(interfaces); run 'lapin cleanup'"))
+        hostsFile.checks.append(.warn("\(stale.count) stale vpn-slice entr\(stale.count == 1 ? "y" : "ies") from \(interfaces); run 'lapin cleanup'"))
     }
+    sections.append(hostsFile)
 
     let names = profileNames()
-    print("\nProfiles")
     if names.isEmpty {
-        record(.warn("no profiles; run 'lapin create <name>'"))
-    } else {
-        let reports = names.map(doctorProfileReport(named:))
-        printDoctorProfileTable(reports)
-        for report in reports {
-            for finding in report.findings {
-                if finding.isFailure { failures += 1 }
-                if case .warn = finding { warnings += 1 }
-            }
-        }
+        sections.append(DoctorSection(title: "Profiles", checks: [.warn("no profiles; run 'lapin create <name>'")]))
+    }
+    let overlaps = doctorWarnOverlapsAmongProfiles()
+    if !overlaps.isEmpty {
+        sections.append(DoctorSection(title: overlapsTitle, checks: overlaps))
+    }
+    return DoctorReport(sections: sections, profiles: names.map(doctorProfileReport(named:)))
+}
+
+func runDoctor(json: Bool) throws -> Int32 {
+    let report = doctorReport()
+    if json {
+        print(try prettyJSON(report))
+        return report.failures > 0 ? ExitCode.failure : ExitCode.ok
     }
 
-    let overlapFindings = doctorWarnOverlapsAmongProfiles()
-    if !overlapFindings.isEmpty {
-        print("\nOverlaps between profiles")
-        for finding in overlapFindings { record(finding) }
+    // The overlaps refer to the profile table, so they come after it.
+    let overlaps = report.sections.filter { $0.title == overlapsTitle }
+    for (index, section) in report.sections.filter({ $0.title != overlapsTitle }).enumerated() {
+        print(index == 0 ? section.title : "\n" + section.title)
+        for check in section.checks { check.emit() }
+    }
+    if !report.profiles.isEmpty {
+        print("\nProfiles")
+        printDoctorProfileTable(report.profiles)
+    }
+    for section in overlaps {
+        print("\n" + section.title)
+        for check in section.checks { check.emit() }
     }
 
+    let (failures, warnings) = (report.failures, report.warnings)
     print("")
     if failures > 0 {
         print("Found \(failures) problem\(failures == 1 ? "" : "s")\(warnings > 0 ? " and \(warnings) warning\(warnings == 1 ? "" : "s")" : "").")
-        return 1
+        return ExitCode.failure
     }
     if warnings > 0 {
         print("\(warnings) warning\(warnings == 1 ? "" : "s"); ready to connect.")
     } else {
         print("All checks passed.")
     }
-    return 0
+    return ExitCode.ok
 }
