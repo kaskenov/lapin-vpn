@@ -47,7 +47,7 @@ func run() -> Int32 {
             return 0
         case "connect":
             let name = try profileArgument(from: commandArguments) ?? "default"
-            return try connect(loadProfile(named: name), named: name)
+            return try connect(loadProfilePrintingWarnings(named: name), named: name)
         case "create":
             return try createProfile(named: profileArgument(from: commandArguments) ?? "default")
         case "edit":
@@ -70,7 +70,7 @@ func run() -> Int32 {
         default:
             // `lapin`, `lapin <profile>` or `lapin --config=<profile>`: shorthand for connect.
             let name = try profileArgument(from: arguments) ?? "default"
-            return try connect(loadProfile(named: name), named: name)
+            return try connect(loadProfilePrintingWarnings(named: name), named: name)
         }
     } catch {
         fputs("lapin: \(error)\n", stderr)

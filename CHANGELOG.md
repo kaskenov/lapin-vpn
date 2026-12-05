@@ -9,6 +9,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- JSON Schema for profiles in `schema/profile.schema.json`. `lapin create` writes `"$schema"` into new profiles, so editors complete and check the keys. lapin warns about unknown keys (`unknown key 'keepalive' in work.json`) when connecting, after `lapin edit`, and in `lapin doctor`.
 - `lapin password <profile> --stdin` reads the password from the first line of stdin, for scripts and password managers (`op read … | lapin password work --stdin`).
 - When no password is saved, `lapin <profile>` asks for it in the terminal and uses it for this run (reconnects included). After a connection that lasted, it offers once to save it in the keychain. Without a terminal it still fails with `No saved password`.
 

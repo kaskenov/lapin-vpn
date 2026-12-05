@@ -27,6 +27,15 @@ public struct Profile: Decodable {
     public struct KeepAlive: Decodable {
         public let host: String?
         public let intervalMinutes: Int?
+
+        public enum CodingKeys: String, CodingKey, CaseIterable {
+            case host, intervalMinutes
+        }
+    }
+
+    public enum CodingKeys: String, CodingKey, CaseIterable {
+        case host, username, keychainAccount, keychainService, routes, hosts
+        case `protocol`, openconnectPath, vpnSlicePath, hipReport, reconnect, openconnectArguments, keepAlive
     }
 
     public var resolvedProtocol: String { `protocol` ?? "gp" }
@@ -66,14 +75,24 @@ public func profileURL(named name: String) throws -> URL {
     return configDirectory.appendingPathComponent("\(name).json")
 }
 
+/// Raw URL of the profile JSON Schema, written into new profiles as `$schema`.
+public let profileSchemaURL = "https://raw.githubusercontent.com/kaskenov/lapin-vpn/main/schema/profile.schema.json"
+
 public func loadProfile(named name: String) throws -> Profile {
+    try loadProfileWithWarnings(named: name).profile
+}
+
+/// Loads and validates the profile, and also returns warnings that don't stop it from working,
+/// such as unknown keys (usually typos like `keepalive`).
+public func loadProfileWithWarnings(named name: String) throws -> (profile: Profile, warnings: [String]) {
     let url = try profileURL(named: name)
     guard FileManager.default.fileExists(atPath: url.path) else {
         throw LapinError("Profile '\(name)' not found. Create it with 'lapin create \(name)'.")
     }
     let profile: Profile
+    let data: Data
     do {
-        let data = try Data(contentsOf: url)
+        data = try Data(contentsOf: url)
         profile = try JSONDecoder().decode(Profile.self, from: data)
     } catch let error as DecodingError {
         throw LapinError("Invalid config \(url.path): \(describe(error))")
@@ -89,7 +108,21 @@ public func loadProfile(named name: String) throws -> Profile {
             throw LapinError("Invalid config \(url.path): keepAlive needs a 'host' when the profile has no hosts or routes.")
         }
     }
-    return profile
+    let warnings = unknownProfileKeys(in: data).map { "unknown key '\($0)' in \(url.lastPathComponent)" }
+    return (profile, warnings)
+}
+
+/// Keys in the profile JSON that lapin doesn't read, as dotted paths (`keepAlive.interval`).
+/// `$schema` is allowed so editors can find the schema.
+public func unknownProfileKeys(in data: Data) -> [String] {
+    guard let object = try? JSONSerialization.jsonObject(with: data) as? [String: Any] else { return [] }
+    let known = Set(Profile.CodingKeys.allCases.map(\.rawValue)).union(["$schema"])
+    var unknown = object.keys.filter { !known.contains($0) }.sorted()
+    if let keepAlive = object[Profile.CodingKeys.keepAlive.rawValue] as? [String: Any] {
+        let knownKeepAlive = Set(Profile.KeepAlive.CodingKeys.allCases.map(\.rawValue))
+        unknown += keepAlive.keys.filter { !knownKeepAlive.contains($0) }.sorted().map { "keepAlive.\($0)" }
+    }
+    return unknown
 }
 
 public func describe(_ error: DecodingError) -> String {
@@ -109,6 +142,7 @@ public func describe(_ error: DecodingError) -> String {
 public func profileTemplate(named name: String) -> String {
     """
     {
+      "$schema": "\(profileSchemaURL)",
       "host": "vpn.example.com",
       "username": "your.name",
       "keychainService": "lapin.\(name)",

@@ -34,11 +34,20 @@ func editProfile(named name: String) throws -> Int32 {
     guard status == 0 else { return status }
 
     do {
-        _ = try loadProfile(named: name)
+        _ = try loadProfilePrintingWarnings(named: name)
     } catch {
         fputs("lapin: warning: \(error)\n", stderr)
     }
     return 0
+}
+
+/// Loads the profile and prints its non-fatal warnings (unknown keys) to stderr.
+func loadProfilePrintingWarnings(named name: String) throws -> Profile {
+    let (profile, warnings) = try loadProfileWithWarnings(named: name)
+    for warning in warnings {
+        fputs("lapin: warning: \(warning)\n", stderr)
+    }
+    return profile
 }
 
 /// Saves the VPN password typed on the terminal, or the first line of stdin with `--stdin`.

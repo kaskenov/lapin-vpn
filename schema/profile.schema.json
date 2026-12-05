@@ -1,0 +1,98 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "$id": "https://raw.githubusercontent.com/kaskenov/lapin-vpn/main/schema/profile.schema.json",
+  "title": "lapin profile",
+  "description": "A lapin VPN profile: ~/.config/lapin/<profile>.json. See https://github.com/kaskenov/lapin-vpn#profile-format",
+  "type": "object",
+  "required": ["host", "username", "keychainService", "keychainAccount", "routes", "hosts"],
+  "additionalProperties": false,
+  "properties": {
+    "$schema": {
+      "description": "URL of this schema, so editors can complete and check the profile.",
+      "type": "string"
+    },
+    "host": {
+      "description": "VPN gateway address.",
+      "type": "string",
+      "minLength": 1,
+      "examples": ["vpn.company.com"]
+    },
+    "username": {
+      "description": "VPN login.",
+      "type": "string",
+      "minLength": 1
+    },
+    "keychainService": {
+      "description": "Keychain item service name. Keep it unique per profile; the template uses lapin.<profile>.",
+      "type": "string",
+      "minLength": 1,
+      "examples": ["lapin.work"]
+    },
+    "keychainAccount": {
+      "description": "Keychain item account name, usually your username.",
+      "type": "string",
+      "minLength": 1
+    },
+    "routes": {
+      "description": "Subnets to send through the VPN: IPv4/IPv6 CIDR like 10.20.0.0/16, or a single IP. Hostnames go in 'hosts'.",
+      "type": "array",
+      "items": { "type": "string", "examples": ["10.20.0.0/16"] }
+    },
+    "hosts": {
+      "description": "Exact hostnames to resolve with the VPN's DNS when connecting. Each is added to /etc/hosts and routed through the VPN. No wildcards. Can be [].",
+      "type": "array",
+      "items": { "type": "string", "examples": ["jira.company.com"] }
+    },
+    "protocol": {
+      "description": "openconnect protocol.",
+      "type": "string",
+      "default": "gp",
+      "enum": ["gp", "anyconnect", "nc", "pulse", "fortinet", "f5", "array"]
+    },
+    "openconnectPath": {
+      "description": "Path to openconnect. Default: <Homebrew prefix>/bin/openconnect.",
+      "type": "string",
+      "default": "/opt/homebrew/bin/openconnect"
+    },
+    "vpnSlicePath": {
+      "description": "Path to vpn-slice. Default: <Homebrew prefix>/bin/vpn-slice.",
+      "type": "string",
+      "default": "/opt/homebrew/bin/vpn-slice"
+    },
+    "hipReport": {
+      "description": "Script that answers GlobalProtect HIP checks (--csd-wrapper). For 'gp' it defaults to openconnect's <Homebrew prefix>/opt/openconnect/libexec/openconnect/hipreport.sh; \"\" turns it off.",
+      "type": "string",
+      "default": "/opt/homebrew/opt/openconnect/libexec/openconnect/hipreport.sh"
+    },
+    "reconnect": {
+      "description": "Log in again with the saved password when openconnect gives up on the session. Retries with a growing delay (up to 60s) and stops after 10 failed tries in a row.",
+      "type": "boolean",
+      "default": true
+    },
+    "openconnectArguments": {
+      "description": "Extra openconnect options passed as-is, before the host.",
+      "type": "array",
+      "items": { "type": "string" },
+      "default": [],
+      "examples": [["--reconnect-timeout=600"]]
+    },
+    "keepAlive": {
+      "description": "Ping a host through the tunnel periodically so the gateway doesn't close the session as idle. {} pings the first entry of 'hosts' (or the first route's address) every 5 minutes.",
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "host": {
+          "description": "Address to ping; must go through the VPN. Default: the first entry of 'hosts', else the first route's address.",
+          "type": "string",
+          "minLength": 1
+        },
+        "intervalMinutes": {
+          "description": "Minutes between pings.",
+          "type": "integer",
+          "minimum": 1,
+          "default": 5
+        }
+      }
+    }
+  }
+}

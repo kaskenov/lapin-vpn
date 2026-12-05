@@ -95,6 +95,7 @@ If the profile has no saved VPN password, lapin asks for it first (hidden input)
 
 ```json
 {
+  "$schema": "https://raw.githubusercontent.com/kaskenov/lapin-vpn/main/schema/profile.schema.json",
   "host": "vpn.company.com",
   "username": "your.name",
   "keychainService": "lapin.work",
@@ -106,6 +107,7 @@ If the profile has no saved VPN password, lapin asks for it first (hidden input)
 
 | Key | Required | Description |
 | --- | --- | --- |
+| `$schema` | no | URL of the [profile JSON Schema](schema/profile.schema.json). `lapin create` adds it, so editors such as VS Code, Cursor, and Zed complete the keys, show their descriptions, and flag typos. lapin itself ignores it |
 | `host` | yes | VPN gateway address |
 | `username` | yes | VPN login |
 | `keychainService` | yes | Keychain item service name. Keep it unique per profile (the template uses `lapin.<profile>`) |
@@ -119,6 +121,8 @@ If the profile has no saved VPN password, lapin asks for it first (hidden input)
 | `reconnect` | no | Default `true`: when the connection drops and openconnect gives up (e.g. `Cookie was rejected by server`), log in again with the saved password. Retries with a growing delay (up to 60s) and stops after 10 failed tries in a row. A connection that fails within its first minute isn't retried |
 | `openconnectArguments` | no | Extra `openconnect` options passed as-is, e.g. `["--reconnect-timeout=600"]` to keep resuming a dropped session for 10 minutes before logging in again |
 | `keepAlive` | no | Keeps the gateway from closing the session as idle (`Idle timeout is 180 minutes` in the openconnect output). `{}` pings the first entry of `hosts` (or the first route's address) once every 5 minutes. Set `host` to pick another address that goes through the VPN, and `intervalMinutes` to change how often: `{"host": "10.20.30.40", "intervalMinutes": 10}` |
+
+lapin warns about keys it doesn't know, which are usually typos: `lapin: warning: unknown key 'keepalive' in work.json`. It shows the warning when you connect, after `lapin edit`, and in `lapin doctor`; the profile still works.
 
 List each host **exactly**. `vpn-slice` looks up each name once, when you connect, so `company.com` does not cover `jira.company.com`, and wildcards aren't supported.
 

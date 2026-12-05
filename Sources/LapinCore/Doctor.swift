@@ -47,8 +47,9 @@ public func doctorProfileReport(named name: String) -> DoctorProfileReport {
     }
 
     do {
-        let profile = try loadProfile(named: name)
+        let (profile, warnings) = try loadProfileWithWarnings(named: name)
         let gateway = "\(profile.username)@\(profile.host)"
+        for warning in warnings { note(.warn(warning)) }
         if profile.resolvedOpenconnectPath != defaultOpenconnectPath {
             let line = doctorCheckExecutable(at: profile.resolvedOpenconnectPath, name: "openconnect")
             if line.isFailure { note(line) }
