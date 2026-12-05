@@ -7,6 +7,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.7.0] - 2026-12-06
+
 ### Added
 
 - `--json` for `list`, `show`, and `doctor`, like `status`. Each document has `"schemaVersion": 1`; with `--json`, errors are printed as JSON on stdout too. The formats are documented in [docs/cli-interface.md](docs/cli-interface.md).
