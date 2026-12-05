@@ -1,16 +1,38 @@
 import Foundation
 import LapinCore
 
-/// State shared between the reconnect loop and the signal handlers.
+/// State shared between the reconnect loop, the signal handlers, and the tunnel check.
 final class ConnectionState {
     private let lock = NSLock()
     private var stopped = false
     private var currentPid: pid_t = 0
+    private var restartRequested = false
     private let wakeUp = DispatchSemaphore(value: 0)
 
     var isStopped: Bool { lock.withLock { stopped } }
 
+    var pid: pid_t { lock.withLock { currentPid } }
+
     func setPid(_ pid: pid_t) { lock.withLock { currentPid = pid } }
+
+    /// Ends the openconnect session `pid` so the loop logs in again right away. Does nothing if the
+    /// user stopped the connection or that session is already over.
+    func restart(pid: pid_t) -> Bool {
+        lock.withLock {
+            guard !stopped, pid > 0, currentPid == pid else { return false }
+            restartRequested = true
+            kill(pid, SIGTERM)
+            return true
+        }
+    }
+
+    /// Whether the session that just ended was stopped by `restart(pid:)`; resets the flag.
+    func takeRestartRequest() -> Bool {
+        lock.withLock {
+            defer { restartRequested = false }
+            return restartRequested
+        }
+    }
 
     /// Marks the connection as finished by the user and interrupts a pending reconnect delay.
     func stop(forwarding signal: Int32? = nil) {
@@ -26,6 +48,50 @@ final class ConnectionState {
     func waitBeforeReconnect(seconds: Int) -> Bool {
         _ = wakeUp.wait(timeout: .now() + .seconds(seconds))
         return !isStopped
+    }
+}
+
+/// After wake or a network change, gives openconnect a grace period to resume the session by itself,
+/// pinging a host behind the tunnel; if it doesn't answer, restarts the session.
+final class TunnelCheck {
+    private let host: String
+    private let state: ConnectionState
+    private let queue = DispatchQueue(label: "lapin.tunnel-check")
+    private let lock = NSLock()
+    private var checking = false
+    static let gracePeriod: TimeInterval = 15
+
+    init(host: String, state: ConnectionState) {
+        self.host = host
+        self.state = state
+    }
+
+    func trigger(_ event: SystemEvent) {
+        let pid = state.pid
+        guard pid > 0 else { return }
+        let alreadyChecking = lock.withLock { () -> Bool in
+            defer { checking = true }
+            return checking
+        }
+        guard !alreadyChecking else { return }
+        queue.async {
+            defer { self.lock.withLock { self.checking = false } }
+            self.check(pid: pid, after: event)
+        }
+    }
+
+    private func check(pid: pid_t, after event: SystemEvent) {
+        let reason = event == .wake ? "woke from sleep" : "network changed"
+        fputs("lapin: \(reason); checking that \(host) still answers through the tunnel.\n", stderr)
+        let deadline = Date().addingTimeInterval(Self.gracePeriod)
+        repeat {
+            sleep(3)
+            guard !state.isStopped, state.pid == pid else { return }
+            if pingSucceeds(host) { return }
+        } while Date() < deadline
+        if state.restart(pid: pid) {
+            fputs("lapin: the tunnel didn't recover within \(Int(Self.gracePeriod))s; logging in again.\n", stderr)
+        }
     }
 }
 
@@ -227,6 +293,17 @@ private func runConnection(
         tunnelKeepAlive.resume()
     }
 
+    // After sleep or a Wi-Fi change openconnect may keep retrying a dead session for a long time.
+    var systemEvents: SystemEventMonitor?
+    if profile.resolvedReconnect, profile.resolvedReconnectOnNetworkChange {
+        if let host = profile.tunnelCheckHost {
+            let check = TunnelCheck(host: host, state: state)
+            systemEvents = SystemEventMonitor(queue: DispatchQueue(label: "lapin.system-events")) { check.trigger($0) }
+            systemEvents?.start()
+        }
+    }
+    defer { withExtendedLifetime(systemEvents) {} }
+
     // `lapin status` reads the tunnel interface from the state file; watch for it to come up.
     let interfaceWatch = DispatchSource.makeTimerSource(queue: .global())
     interfaceWatch.schedule(deadline: .now() + 2, repeating: 2)
@@ -251,10 +328,12 @@ private func runConnection(
         }
 
         events.sessionEnded()
+        let restarted = state.takeRestartRequest()
 
         // A session that ended within a minute most likely never worked (wrong password, bad host),
         // so the first attempt isn't retried and repeated quick failures eventually give up.
-        let lasted = Date().timeIntervalSince(startedAt) >= 60
+        // A session lapin restarted after a network change did work.
+        let lasted = restarted || Date().timeIntervalSince(startedAt) >= 60
         if lasted {
             hasConnected = true
             failedAttempts = 0
@@ -263,6 +342,11 @@ private func runConnection(
         }
 
         guard profile.resolvedReconnect, !state.isStopped else { return (status, hasConnected) }
+
+        if restarted {
+            events.connectionLost()
+            continue
+        }
 
         guard hasConnected, failedAttempts < 10 else {
             if hasConnected {

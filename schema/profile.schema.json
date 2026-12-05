@@ -73,6 +73,11 @@
       "type": "boolean",
       "default": true
     },
+    "reconnectOnNetworkChange": {
+      "description": "After wake from sleep or a change of network, give openconnect 15 seconds to resume, pinging keepAlive.host (or the first entry of 'hosts'). If that host doesn't answer, log in again right away instead of waiting for openconnect to give up. Needs reconnect and a host to ping.",
+      "type": "boolean",
+      "default": true
+    },
     "openconnectArguments": {
       "description": "Extra openconnect options passed as-is, before the host.",
       "type": "array",

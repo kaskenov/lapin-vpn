@@ -20,6 +20,8 @@ public struct Profile: Decodable {
     public let hipReport: String?
     /// Log in again when openconnect gives up on the session (e.g. "Cookie was rejected").
     public let reconnect: Bool?
+    /// After wake or a network change, log in again if the tunnel doesn't recover by itself.
+    public let reconnectOnNetworkChange: Bool?
     /// Passed to openconnect as-is, before the host.
     public let openconnectArguments: [String]?
     /// Periodic ping through the tunnel so the gateway's idle timeout doesn't end the session.
@@ -49,6 +51,7 @@ public struct Profile: Decodable {
         case host, username, keychainAccount, keychainService, routes, hosts
         case `protocol`, openconnectPath, vpnSlicePath, hipReport, reconnect, openconnectArguments, keepAlive
         case certificate, certificateKey, passwordCommand, notifications, onConnect, onDisconnect
+        case reconnectOnNetworkChange
     }
 
     public var resolvedProtocol: String { `protocol` ?? "gp" }
@@ -56,6 +59,15 @@ public struct Profile: Decodable {
     public var resolvedVpnSlicePath: String { vpnSlicePath ?? defaultVpnSlicePath }
     public var resolvedReconnect: Bool { reconnect ?? true }
     public var resolvedNotifications: Bool { notifications ?? true }
+    public var resolvedReconnectOnNetworkChange: Bool { reconnectOnNetworkChange ?? true }
+
+    /// A host that only answers through the tunnel, to check it after wake or a network change:
+    /// `keepAlive.host`, else the first entry of `hosts`. Route addresses aren't used: a subnet's
+    /// network address rarely answers pings, and a false alarm would end a working session.
+    public var tunnelCheckHost: String? {
+        if let host = keepAlive?.host, !host.isEmpty { return host }
+        return hosts.first
+    }
     /// `~` expanded: openconnect runs as root, where `~` would mean root's home.
     public var resolvedCertificate: String? { certificate.map(expandingTilde) }
     public var resolvedCertificateKey: String? { certificateKey.map(expandingTilde) }
