@@ -14,6 +14,8 @@ commands=(
   'doctor:check tools, sudo, and profiles'
   'cleanup:remove stale vpn-slice entries from /etc/hosts'
   'remove:delete a profile and its saved password'
+  'set:change one key of a profile'
+  'unset:remove a key from a profile'
   'help:show help'
 )
 profiles=( $HOME/.config/lapin/*.json(N:t:r) )
@@ -30,8 +32,24 @@ fi
 
 if (( CURRENT >= 3 )); then
   case $words[2] in
-    edit|copy|rename)
+    create|edit)
+      if [[ $PREFIX == -* ]]; then
+        compadd -- --from-json
+      elif (( CURRENT == 3 )); then
+        _wanted profiles expl 'profile' compadd -a profiles
+      else
+        _files
+      fi
+      ;;
+    copy|rename)
       (( CURRENT == 3 )) && _wanted profiles expl 'profile' compadd -a profiles
+      ;;
+    set|unset)
+      if (( CURRENT == 3 )); then
+        _wanted profiles expl 'profile' compadd -a profiles
+      elif (( CURRENT == 4 )); then
+        compadd -- host username keychainService keychainAccount routes hosts protocol openconnectPath vpnSlicePath hipReport reconnect reconnectOnNetworkChange mfa openconnectArguments keepAlive.host keepAlive.intervalMinutes passwordCommand onConnect onDisconnect notifications certificate certificateKey
+      fi
       ;;
     connect|show|remove)
       if [[ $PREFIX == -* ]]; then

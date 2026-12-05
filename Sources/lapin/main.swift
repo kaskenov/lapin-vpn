@@ -8,6 +8,13 @@ func printUsage() {
       lapin connect [profile]       Connect using ~/.config/lapin/<profile>.json; Ctrl+C disconnects
       lapin create [profile]        Create a profile from a template and open it in $EDITOR (nano if unset)
       lapin edit [profile]          Open an existing profile in $EDITOR
+      lapin create|edit [profile] --from-json <file|->
+                                    Write the whole profile from JSON (- reads stdin) after
+                                    checking it, without an editor
+      lapin set <profile> <key> <value…>
+                                    Set one key: 'lapin set work routes 10.0.0.0/8 172.16.5.0/24',
+                                    'lapin set work keepAlive.host 10.0.0.1'
+      lapin unset <profile> <key>   Remove a key, so its default applies
       lapin password [profile] [--stdin]
                                     Save the profile's VPN password in the keychain;
                                     --stdin reads it from the first line of stdin
@@ -67,10 +74,17 @@ func run() -> Int32 {
             let parsed = try parseArguments(commandArguments, flags: ["--json"])
             let name = try parsed.singleProfile() ?? "default"
             return try connect(loadProfilePrintingWarnings(named: name), named: name)
-        case "create":
-            return try createProfile(named: profileArgument(from: commandArguments) ?? "default")
-        case "edit":
-            return try editProfile(named: profileArgument(from: commandArguments) ?? "default")
+        case "create", "edit":
+            var rest = commandArguments
+            let source = try takeOption("--from-json", from: &rest)
+            let name = try parseArguments(rest, flags: ["--json"]).singleProfile() ?? "default"
+            if let source {
+                return try writeProfileFromJSON(named: name, source: source, creating: arguments[0] == "create")
+            }
+            return arguments[0] == "create" ? try createProfile(named: name) : try editProfile(named: name)
+        case "set", "unset":
+            // Values are taken as they are: openconnectArguments start with "-".
+            return try setProfileKey(commandArguments, unset: arguments[0] == "unset")
         case "password":
             let parsed = try parseArguments(commandArguments, flags: ["--stdin"])
             return try savePassword(named: parsed.singleProfile() ?? "default", fromStandardInput: parsed.has("--stdin"))

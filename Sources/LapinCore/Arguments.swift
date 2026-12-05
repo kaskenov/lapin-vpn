@@ -44,6 +44,18 @@ public func parseArguments(_ arguments: [String], flags allowedFlags: Set<String
     return parsed
 }
 
+/// Removes `option <value>` or `option=<value>` from the arguments and returns the value.
+public func takeOption(_ option: String, from arguments: inout [String]) throws -> String? {
+    if let index = arguments.firstIndex(where: { $0.hasPrefix(option + "=") }) {
+        return String(arguments.remove(at: index).dropFirst(option.count + 1))
+    }
+    guard let index = arguments.firstIndex(of: option) else { return nil }
+    guard index + 1 < arguments.count else { throw LapinError("\(option) requires a value.", kind: .usage) }
+    let value = arguments[index + 1]
+    arguments.removeSubrange(index...index + 1)
+    return value
+}
+
 /// The profile argument of a command that takes at most one profile and no flags.
 public func profileArgument(from arguments: [String]) throws -> String? {
     try parseArguments(arguments).singleProfile()

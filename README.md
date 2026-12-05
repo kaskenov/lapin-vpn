@@ -90,6 +90,9 @@ If the profile has no saved VPN password, lapin asks for it first (hidden input)
 | `lapin connect [profile]` | Connect using `~/.config/lapin/<profile>.json`; Ctrl+C disconnects |
 | `lapin create [profile]` | Create a profile from the template and open it in the editor |
 | `lapin edit [profile]` | Open an existing profile in the editor |
+| `lapin create\|edit [profile] --from-json <file\|->` | Write the whole profile from JSON (`-` reads stdin), without an editor. Refused if the JSON isn't a valid profile; the old file stays as it was |
+| `lapin set <profile> <key> <value…>` | Change one key: `lapin set work routes 10.0.0.0/8 172.16.5.0/24`, `lapin set work reconnect off`, `lapin set work keepAlive.host 10.0.0.1`. Checked like `--from-json`. The file is rewritten with sorted keys |
+| `lapin unset <profile> <key>` | Remove a key, so its default applies |
 | `lapin password [profile] [--stdin]` | Save the profile's VPN password in the keychain. `--stdin` reads it from the first line of stdin instead of the terminal |
 | `lapin show [profile] [--json]` | Print the profile as JSON with every default filled in (protocol, tool paths, HIP report, reconnect, keepAlive): what lapin will actually use. Never prints the password |
 | `lapin copy <from> <to>` | Copy a profile. The copy gets `keychainService` `lapin.<to>` and a copy of the saved password (macOS may ask once for keychain access) |
@@ -104,7 +107,7 @@ If the profile has no saved VPN password, lapin asks for it first (hidden input)
 
 Scripts and front-ends: `--json` on `list`, `show`, `status`, and `doctor` prints machine-readable output, and errors as JSON too. `--non-interactive` (implied when stdin isn't a terminal) makes lapin fail with exit code 3 instead of asking for anything. Formats and exit codes are in [docs/cli-interface.md](docs/cli-interface.md).
 
-`[profile]` defaults to `default`. The command names (`connect`, `create`, `edit`, `password`, `show`, `copy`, `rename`, `list`, `status`, `doctor`, `cleanup`, `remove`, `help`) can't be used as profile names.
+`[profile]` defaults to `default`. The command names (`connect`, `create`, `edit`, `password`, `show`, `copy`, `rename`, `list`, `status`, `doctor`, `cleanup`, `remove`, `set`, `unset`, `help`) can't be used as profile names.
 
 ## Profile format
 

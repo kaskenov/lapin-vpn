@@ -7,7 +7,7 @@ end
 function __lapin_needs_profile
     set -l tokens (commandline -opc)
     test (count $tokens) -eq 2
-    and contains -- $tokens[2] connect edit password remove show copy rename status
+    and contains -- $tokens[2] connect create edit password remove show copy rename status set unset
 end
 
 complete -c lapin -f
@@ -24,6 +24,8 @@ complete -c lapin -n __fish_use_subcommand -a status -d 'Show tunnel, routes, an
 complete -c lapin -n __fish_use_subcommand -a doctor -d 'Check tools, sudo, and profiles'
 complete -c lapin -n __fish_use_subcommand -a cleanup -d 'Remove stale vpn-slice entries from /etc/hosts'
 complete -c lapin -n __fish_use_subcommand -a remove -d 'Delete a profile and its saved password'
+complete -c lapin -n __fish_use_subcommand -a set -d 'Change one key of a profile'
+complete -c lapin -n __fish_use_subcommand -a unset -d 'Remove a key from a profile'
 complete -c lapin -n __fish_use_subcommand -a help -d 'Show help'
 complete -c lapin -n __fish_use_subcommand -a '(__lapin_profiles)' -d Profile
 
@@ -31,6 +33,8 @@ complete -c lapin -n __fish_use_subcommand -s h -l help -d 'Show help'
 complete -c lapin -n __fish_use_subcommand -s v -l version -d 'Show the version'
 
 complete -c lapin -n __lapin_needs_profile -a '(__lapin_profiles)' -d Profile
+complete -c lapin -n '__fish_seen_subcommand_from create edit' -l from-json -r -d 'Write the profile from JSON (- for stdin)'
+complete -c lapin -n '__fish_seen_subcommand_from set unset; and test (count (commandline -opc)) -eq 3' -a 'host username keychainService keychainAccount routes hosts protocol openconnectPath vpnSlicePath hipReport reconnect reconnectOnNetworkChange mfa openconnectArguments keepAlive.host keepAlive.intervalMinutes passwordCommand onConnect onDisconnect notifications certificate certificateKey' -d Key
 complete -c lapin -n '__fish_seen_subcommand_from password' -l stdin -d 'Read the password from stdin'
 complete -c lapin -n '__fish_seen_subcommand_from status' -l verify -d 'Fail unless everything goes through the tunnel'
 complete -c lapin -n '__fish_seen_subcommand_from status' -l json -d 'Machine-readable output'

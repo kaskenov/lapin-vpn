@@ -133,3 +133,14 @@ Without a profile, only connected profiles are listed. `verified` is true when e
 ```
 
 `status` is `ok`, `warn`, or `fail`. Messages are for people; don't match on them. The exit code is 1 when `failures` is non-zero.
+
+## Editing profiles
+
+Without an editor, so a front-end can change profiles. All of these check the result like `lapin <profile>` does and leave the file untouched if it's invalid (exit code 1, the reason in the message). Unknown keys are written but produce a warning on stderr.
+
+- `lapin create <profile> --from-json <file|->` writes a new profile; it fails if the profile exists. `$schema` is added if missing.
+- `lapin edit <profile> --from-json <file|->` replaces an existing profile.
+- `lapin set <profile> <key> <value…>` sets one key. List keys (`routes`, `hosts`, `openconnectArguments`) take all the values, including none; boolean keys take `true`/`false` (also `yes`/`no`, `on`/`off`); `keepAlive.host` and `keepAlive.intervalMinutes` set keepalive. Values are taken literally, so `lapin set work openconnectArguments --no-dtls` works.
+- `lapin unset <profile> <key>` removes a key so its default applies. Removing the last `keepAlive` key turns keepalive off.
+
+An unknown key or a value of the wrong type is a usage error (exit code 2). The file is rewritten with sorted keys and two-space indentation.

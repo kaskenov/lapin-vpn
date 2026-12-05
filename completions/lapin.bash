@@ -16,14 +16,24 @@ _lapin() {
     if [ "$COMP_CWORD" -eq 1 ]; then
         case "$cur" in
             -*) COMPREPLY=( $(compgen -W "--help --version -h -v" -- "$cur") ) ;;
-            *) COMPREPLY=( $(compgen -W "connect create edit password show copy rename list status doctor cleanup remove help $(_lapin_profiles)" -- "$cur") ) ;;
+            *) COMPREPLY=( $(compgen -W "connect create edit password show copy rename list status doctor cleanup remove set unset help $(_lapin_profiles)" -- "$cur") ) ;;
         esac
         return 0
     fi
 
     case "${COMP_WORDS[1]}" in
-        edit|copy|rename)
+        create|edit)
+            case "$cur" in
+                -*) COMPREPLY=( $(compgen -W "--from-json" -- "$cur") ) ;;
+                *) [ "$COMP_CWORD" -eq 2 ] && COMPREPLY=( $(compgen -W "$(_lapin_profiles)" -- "$cur") ) ;;
+            esac
+            ;;
+        copy|rename)
             [ "$COMP_CWORD" -eq 2 ] && COMPREPLY=( $(compgen -W "$(_lapin_profiles)" -- "$cur") )
+            ;;
+        set|unset)
+            [ "$COMP_CWORD" -eq 2 ] && COMPREPLY=( $(compgen -W "$(_lapin_profiles)" -- "$cur") )
+            [ "$COMP_CWORD" -eq 3 ] && COMPREPLY=( $(compgen -W "host username keychainService keychainAccount routes hosts protocol openconnectPath vpnSlicePath hipReport reconnect reconnectOnNetworkChange mfa openconnectArguments keepAlive.host keepAlive.intervalMinutes passwordCommand onConnect onDisconnect notifications certificate certificateKey" -- "$cur") )
             ;;
         connect|show)
             case "$cur" in

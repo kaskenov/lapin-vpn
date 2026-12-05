@@ -6,7 +6,11 @@ public func prettyJSON<T: Encodable>(_ value: T) throws -> String {
     let encoder = JSONEncoder()
     encoder.dateEncodingStrategy = .iso8601
     let data = try encoder.encode(value)
-    let object = try JSONSerialization.jsonObject(with: data, options: .fragmentsAllowed)
+    return prettyJSON(object: try JSONSerialization.jsonObject(with: data, options: .fragmentsAllowed))
+}
+
+/// The same formatting for a `JSONSerialization` object.
+public func prettyJSON(object: Any) -> String {
     var output = ""
     write(object, indent: "", to: &output)
     return output

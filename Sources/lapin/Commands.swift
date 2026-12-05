@@ -18,6 +18,44 @@ func createProfile(named name: String) throws -> Int32 {
     return status
 }
 
+/// Reads profile JSON from a file, or from stdin for `-`.
+func readJSONArgument(_ source: String) throws -> Data {
+    if source == "-" { return FileHandle.standardInput.readDataToEndOfFile() }
+    do {
+        return try Data(contentsOf: URL(fileURLWithPath: expandingTilde(source)))
+    } catch {
+        throw LapinError("Could not read \(source): \(error.localizedDescription)")
+    }
+}
+
+/// `create`/`edit --from-json`: replaces the whole profile after validation.
+func writeProfileFromJSON(named name: String, source: String, creating: Bool) throws -> Int32 {
+    let warnings = try writeProfile(named: name, readJSONArgument(source), creating: creating)
+    for warning in warnings { fputs("lapin: warning: \(warning)\n", stderr) }
+    print("\(creating ? "Created" : "Updated") profile '\(name)'.")
+    if isConnected(named: name) { print("It's connected; the change takes effect on the next connect.") }
+    return 0
+}
+
+/// `lapin set <profile> <key> <value…>` and `lapin unset <profile> <key>`.
+func setProfileKey(_ arguments: [String], unset: Bool) throws -> Int32 {
+    let usage = unset ? "lapin unset <profile> <key>" : "lapin set <profile> <key> <value…>"
+    guard arguments.count >= 2, !unset || arguments.count == 2 else {
+        throw LapinError("Usage: '\(usage)'.", kind: .usage)
+    }
+    let (name, key) = (arguments[0], arguments[1])
+    let url = try profileURL(named: name)
+    guard FileManager.default.fileExists(atPath: url.path) else {
+        throw LapinError("Profile '\(name)' not found. Create it with 'lapin create \(name)'.")
+    }
+    let updated = try settingProfileKey(key, to: unset ? nil : Array(arguments.dropFirst(2)), in: Data(contentsOf: url))
+    let warnings = try writeProfile(named: name, updated, creating: false)
+    for warning in warnings { fputs("lapin: warning: \(warning)\n", stderr) }
+    print(unset ? "Removed \(key) from '\(name)'." : "Set \(key) in '\(name)'.")
+    if isConnected(named: name) { print("It's connected; the change takes effect on the next connect.") }
+    return 0
+}
+
 /// Opens an existing profile in `$EDITOR` (falling back to nano), then validates it.
 func editProfile(named name: String) throws -> Int32 {
     let url = try profileURL(named: name)

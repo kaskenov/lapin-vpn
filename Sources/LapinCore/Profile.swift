@@ -126,10 +126,14 @@ public func loadProfileWithWarnings(named name: String) throws -> (profile: Prof
     guard FileManager.default.fileExists(atPath: url.path) else {
         throw LapinError("Profile '\(name)' not found. Create it with 'lapin create \(name)'.")
     }
+    return try validateProfile(Data(contentsOf: url), file: url)
+}
+
+/// Decodes and checks profile JSON; `file` names it in messages. Returns warnings that don't stop it
+/// from working, such as unknown keys (usually typos like `keepalive`).
+public func validateProfile(_ data: Data, file url: URL) throws -> (profile: Profile, warnings: [String]) {
     let profile: Profile
-    let data: Data
     do {
-        data = try Data(contentsOf: url)
         profile = try JSONDecoder().decode(Profile.self, from: data)
     } catch let error as DecodingError {
         throw LapinError("Invalid config \(url.path): \(describe(error))")
