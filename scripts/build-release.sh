@@ -1,5 +1,5 @@
 #!/bin/sh
-# Builds a universal (arm64 + x86_64) Release binary, zips it with completions/, and writes the SHA-256 checksum in dist/.
+# Builds a universal (arm64 + x86_64) Release binary, zips it with completions/ and integrations/, and writes the SHA-256 checksum in dist/.
 set -eu
 
 usage() {
@@ -78,11 +78,13 @@ fi
 
 rm -rf "$DIST/completions"
 cp -R "$ROOT/completions" "$DIST/completions"
+rm -rf "$DIST/integrations"
+cp -R "$ROOT/integrations" "$DIST/integrations"
 
 rm -f "$ZIP_PATH" "$CHECKSUM_PATH"
 (
     cd "$DIST"
-    zip -q -X -r "$ZIP_NAME" lapin completions
+    zip -q -X -r "$ZIP_NAME" lapin completions integrations
 )
 
 if [ -n "${CODESIGN_IDENTITY:-}" ]; then

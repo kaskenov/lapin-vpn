@@ -262,6 +262,29 @@ lapin otp work           # asks for the code, hidden
 lapin otp work --stdin   # reads it from stdin, for scripts and menu-bar apps
 ```
 
+## Integrations
+
+### SwiftBar and xbar
+
+A menu bar plugin shows whether a VPN is up and lets you connect and disconnect from the menu. The icon shows connected, nothing connected, or something that needs a look (still connecting, waiting for a one-time code, or routes and hosts that don't go through the tunnel). The menu lists every profile with its interface and uptime, with Connect (`lapin up -d`, in Terminal so sudo can ask for your password), Disconnect, Enter one-time code, and Show log. It refreshes every 30 seconds.
+
+The plugin is in the release zip and in this repository at `integrations/swiftbar/lapin.30s.sh`. Copy it into the plugin folder:
+
+```sh
+plugin="$(brew --caskroom)/lapin-vpn/$(lapin --version | awk '{print $2}')/integrations/swiftbar/lapin.30s.sh"
+
+# SwiftBar (brew install --cask swiftbar): the folder picked on first launch
+# (if this fails, its menu has Open Plugin Folder)
+cp "$plugin" "$(defaults read com.ameba.SwiftBar PluginDirectory)/"
+
+# xbar (brew install --cask xbar)
+cp "$plugin" ~/Library/Application\ Support/xbar/plugins/
+```
+
+Then refresh the app's plugins. The plugin finds lapin in `PATH`, `/opt/homebrew/bin`, or `/usr/local/bin`; set `LAPIN_PATH` in the plugin's environment for another location. It reads only the documented JSON from `lapin list --json` and `lapin status --json` ([docs/cli-interface.md](docs/cli-interface.md)) and tells you to update when the format changes.
+
+Other front-ends can use the same interface: JSON output, exit codes, `lapin status --watch --json` events, and `lapin otp --stdin`.
+
 ## Several VPNs at once
 
 Run each profile in its own terminal:
