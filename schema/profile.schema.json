@@ -86,6 +86,11 @@
       "minLength": 1,
       "examples": ["op read op://Work/VPN/password", "pass show work/vpn"]
     },
+    "notifications": {
+      "description": "Show a macOS notification when the connection drops, when a reconnect succeeds, and when lapin gives up reconnecting. Not on the first connect or on Ctrl+C.",
+      "type": "boolean",
+      "default": true
+    },
     "certificate": {
       "description": "Client certificate file (PEM or PKCS#12), passed to openconnect as --certificate. ~ is expanded. Keep it chmod 600; the key must not be passphrase-protected.",
       "type": "string",

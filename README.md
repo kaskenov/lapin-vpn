@@ -135,6 +135,7 @@ If the profile has no saved VPN password, lapin asks for it first (hidden input)
 | `vpnSlicePath` | no | Default `<prefix>/bin/vpn-slice` |
 | `hipReport` | no | Script that answers GlobalProtect HIP checks (`--csd-wrapper`). For `gp` it defaults to openconnect's `<prefix>/opt/openconnect/libexec/openconnect/hipreport.sh`; `""` turns it off |
 | `reconnect` | no | Default `true`: when the connection drops and openconnect gives up (e.g. `Cookie was rejected by server`), log in again with the saved password. Retries with a growing delay (up to 60s) and stops after 10 failed tries in a row. A connection that fails within its first minute isn't retried |
+| `notifications` | no | Default `true`: a macOS notification when the connection drops and lapin starts reconnecting, when the reconnect succeeds, and when lapin gives up. Not on the first connect or on Ctrl+C. They come from Script Editor (`osascript`), so allow its notifications in System Settings ▸ Notifications if none appear |
 | `openconnectArguments` | no | Extra `openconnect` options passed as-is, e.g. `["--reconnect-timeout=600"]` to keep resuming a dropped session for 10 minutes before logging in again |
 | `certificate` | no | Client certificate file (PEM or PKCS#12) for gateways that require one, passed to `openconnect` as `--certificate`. `~` is expanded. See [client certificates](#client-certificates) |
 | `certificateKey` | no | The certificate's private key when it's in a separate file, passed as `--sslkey` |

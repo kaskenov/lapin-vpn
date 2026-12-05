@@ -26,6 +26,8 @@ public struct Profile: Decodable {
     public let keepAlive: KeepAlive?
     /// Shell command whose first line of output is the VPN password, instead of the keychain.
     public let passwordCommand: String?
+    /// macOS notifications when the connection drops, recovers, or gives up.
+    public let notifications: Bool?
     /// Client certificate (PEM or PKCS#12), passed as `--certificate`.
     public let certificate: String?
     /// Private key for `certificate` when it's in a separate file, passed as `--sslkey`.
@@ -43,13 +45,14 @@ public struct Profile: Decodable {
     public enum CodingKeys: String, CodingKey, CaseIterable {
         case host, username, keychainAccount, keychainService, routes, hosts
         case `protocol`, openconnectPath, vpnSlicePath, hipReport, reconnect, openconnectArguments, keepAlive
-        case certificate, certificateKey, passwordCommand
+        case certificate, certificateKey, passwordCommand, notifications
     }
 
     public var resolvedProtocol: String { `protocol` ?? "gp" }
     public var resolvedOpenconnectPath: String { openconnectPath ?? defaultOpenconnectPath }
     public var resolvedVpnSlicePath: String { vpnSlicePath ?? defaultVpnSlicePath }
     public var resolvedReconnect: Bool { reconnect ?? true }
+    public var resolvedNotifications: Bool { notifications ?? true }
     /// `~` expanded: openconnect runs as root, where `~` would mean root's home.
     public var resolvedCertificate: String? { certificate.map(expandingTilde) }
     public var resolvedCertificateKey: String? { certificateKey.map(expandingTilde) }

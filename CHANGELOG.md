@@ -9,6 +9,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- macOS notifications when the connection drops and lapin starts reconnecting, when the reconnect succeeds, and when lapin gives up. Profile key `notifications` (default `true`) turns them off.
 - `passwordCommand` profile key: read the VPN password from a command (`op read …`, `pass show …`) run as you before each login, including reconnects. `keychainService` and `keychainAccount` are optional when it's set. `lapin list` and `lapin doctor` show "password from command" without running it.
 - `certificate` and `certificateKey` profile keys for gateways that require a client certificate, passed to openconnect as `--certificate` and `--sslkey`. lapin checks that the files are readable when loading the profile, and `lapin doctor` warns if the private key is readable by other users.
 

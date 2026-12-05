@@ -54,6 +54,9 @@ public final class SessionRecorder {
     private var interfacesBeforeSession: Set<String> = []
     private var hasStartedSession = false
 
+    /// Called on a background queue once per session, when its tunnel interface has come up.
+    public var onTunnelUp: ((String) -> Void)?
+
     public init(name: String, profile: Profile) {
         self.name = name
         self.profile = profile
@@ -82,11 +85,13 @@ public final class SessionRecorder {
         guard let interface = detectTunnelInterface(
             for: profile, routes: readRoutingTable(), hosts: vpnSliceEntries(inHosts: readHostsFile()), candidates: candidates
         ) else { return }
-        lock.withLock {
-            guard state.interface == nil else { return }
+        let isNew = lock.withLock { () -> Bool in
+            guard state.interface == nil else { return false }
             state.interface = interface
             save()
+            return true
         }
+        if isNew { onTunnelUp?(interface) }
     }
 
     public func remove() {

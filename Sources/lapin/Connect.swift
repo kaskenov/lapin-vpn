@@ -29,6 +29,42 @@ final class ConnectionState {
     }
 }
 
+/// Reacts to the connection's life cycle. Called from the reconnect loop and, for `tunnelUp`,
+/// from the interface-detection timer.
+final class SessionEvents {
+    private let name: String
+    private let profile: Profile
+    private let lock = NSLock()
+    private var recovering = false
+
+    init(name: String, profile: Profile) {
+        self.name = name
+        self.profile = profile
+    }
+
+    func tunnelUp(interface: String) {
+        let wasRecovering = lock.withLock { () -> Bool in
+            defer { recovering = false }
+            return recovering
+        }
+        if wasRecovering { notify("Reconnected.") }
+    }
+
+    func connectionLost() {
+        lock.withLock { recovering = true }
+        notify("Connection lost. Reconnecting…")
+    }
+
+    func gaveUp(after attempts: Int) {
+        notify("Gave up reconnecting after \(attempts) failed tries.")
+    }
+
+    private func notify(_ message: String) {
+        guard profile.resolvedNotifications else { return }
+        postNotification(title: "lapin: \(name)", message: message)
+    }
+}
+
 func connect(_ profile: Profile, named name: String) throws -> Int32 {
     let hipReport = profile.resolvedHipReport
     for path in [profile.resolvedOpenconnectPath, profile.resolvedVpnSlicePath] + [hipReport].compactMap({ $0 }) {
@@ -49,13 +85,15 @@ func connect(_ profile: Profile, named name: String) throws -> Int32 {
 
     let recorder = SessionRecorder(name: name, profile: profile)
     defer { recorder.remove() }
+    let events = SessionEvents(name: name, profile: profile)
+    recorder.onTunnelUp = { events.tunnelUp(interface: $0) }
 
     // Get the password as the current user before escalating to root.
     if let command = profile.passwordCommand {
         // Run again before every login, so a rotated password is picked up on reconnect.
         let first = try runPasswordCommand(command)
         var isFirst = true
-        let result = try runConnection(profile, hipReport: hipReport, recorder: recorder) {
+        let result = try runConnection(profile, hipReport: hipReport, recorder: recorder, events: events) {
             if isFirst {
                 isFirst = false
                 return first
@@ -78,7 +116,7 @@ func connect(_ profile: Profile, named name: String) throws -> Int32 {
         guard !password.isEmpty else { throw LapinError("Empty password, not connecting.") }
     }
 
-    let result = try runConnection(profile, hipReport: hipReport, recorder: recorder) { password }
+    let result = try runConnection(profile, hipReport: hipReport, recorder: recorder, events: events) { password }
     if savedPassword == nil, result.hasConnected, keychainItem(for: profile) != nil {
         offerToSave(password, for: profile, named: name)
     }
@@ -106,6 +144,7 @@ private func runConnection(
     _ profile: Profile,
     hipReport: String?,
     recorder: SessionRecorder,
+    events: SessionEvents,
     password: () throws -> String
 ) throws -> (exitCode: Int32, hasConnected: Bool) {
 
@@ -187,12 +226,17 @@ private func runConnection(
         guard profile.resolvedReconnect, !state.isStopped else { return (status, hasConnected) }
 
         guard hasConnected, failedAttempts < 10 else {
-            if hasConnected { fputs("lapin: giving up after \(failedAttempts) failed reconnects.\n", stderr) }
+            if hasConnected {
+                fputs("lapin: giving up after \(failedAttempts) failed reconnects.\n", stderr)
+                events.gaveUp(after: failedAttempts)
+            }
             return (status, hasConnected)
         }
 
         let delay = min(5 << min(failedAttempts, 4), 60)
         fputs("lapin: connection lost (openconnect exited with \(status)); reconnecting in \(delay)s. Ctrl+C to stop.\n", stderr)
+        // One notification per drop, not one per failed retry.
+        if lasted { events.connectionLost() }
         guard state.waitBeforeReconnect(seconds: delay) else { return (status, hasConnected) }
     }
 }

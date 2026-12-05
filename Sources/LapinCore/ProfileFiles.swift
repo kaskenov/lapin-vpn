@@ -11,7 +11,7 @@ public struct ResolvedProfile: Encodable {
     private enum Keys: String, CodingKey {
         case host, username, keychainService, keychainAccount, routes, hosts
         case `protocol`, openconnectPath, vpnSlicePath, hipReport, reconnect, openconnectArguments, keepAlive
-        case certificate, certificateKey, passwordCommand
+        case certificate, certificateKey, passwordCommand, notifications
     }
 
     private struct KeepAlive: Encodable {
@@ -34,6 +34,7 @@ public struct ResolvedProfile: Encodable {
         try container.encode(profile.resolvedReconnect, forKey: .reconnect)
         try container.encode(profile.openconnectArguments ?? [], forKey: .openconnectArguments)
         try container.encode(profile.passwordCommand, forKey: .passwordCommand)
+        try container.encode(profile.resolvedNotifications, forKey: .notifications)
         try container.encode(profile.resolvedCertificate, forKey: .certificate)
         try container.encode(profile.resolvedCertificateKey, forKey: .certificateKey)
         try container.encode(profile.resolvedKeepAlive.map { KeepAlive(host: $0.host, intervalMinutes: $0.intervalMinutes) }, forKey: .keepAlive)
