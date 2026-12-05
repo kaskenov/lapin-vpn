@@ -7,6 +7,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.4.0] - 2026-12-05
+
 ### Added
 
 - `keepAlive` profile option: pings a host through the tunnel every few minutes so the gateway's idle timeout doesn't end the session.
