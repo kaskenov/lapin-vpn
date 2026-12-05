@@ -47,8 +47,18 @@ public func spawn(
         }
     }
 
-    for (target, source) in descriptors {
-        posix_spawn_file_actions_adddup2(&fileActions, source, target)
+    // A source may be another mapping's target (a socket at 4 going to 3 while a pipe goes to 4),
+    // so each source is first copied above every target.
+    let firstFree = (descriptors.keys.max() ?? STDERR_FILENO) + 1
+    var copies: [Int32] = []
+    defer { copies.forEach { close($0) } }
+    for (target, source) in descriptors.sorted(by: { $0.key < $1.key }) {
+        let copy = fcntl(source, F_DUPFD_CLOEXEC, firstFree)
+        guard copy >= 0 else {
+            throw LapinError("Could not pass descriptor \(source) to \(path): \(String(cString: strerror(errno)))")
+        }
+        copies.append(copy)
+        posix_spawn_file_actions_adddup2(&fileActions, copy, target)
     }
 
     // Close every other descriptor in the child, and give it default handling of the signals lapin catches or ignores.
