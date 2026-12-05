@@ -98,6 +98,15 @@ func runDoctor() -> Int32 {
         record(.warn("\(configDirectory.path) does not exist yet; 'lapin create' will create it"))
     }
 
+    print("\n/etc/hosts")
+    let stale = findStaleHostsEntries().stale
+    if stale.isEmpty {
+        record(.ok("no stale vpn-slice entries"))
+    } else {
+        let interfaces = Set(stale.map(\.entry.interface)).sorted().joined(separator: ", ")
+        record(.warn("\(stale.count) stale vpn-slice entr\(stale.count == 1 ? "y" : "ies") from \(interfaces); run 'lapin cleanup'"))
+    }
+
     let names = profileNames()
     print("\nProfiles")
     if names.isEmpty {

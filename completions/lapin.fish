@@ -22,6 +22,7 @@ complete -c lapin -n __fish_use_subcommand -a rename -d 'Rename a profile and mo
 complete -c lapin -n __fish_use_subcommand -a list -d 'Show profiles, saved passwords, and connections'
 complete -c lapin -n __fish_use_subcommand -a status -d 'Show tunnel, routes, and hosts of connected profiles'
 complete -c lapin -n __fish_use_subcommand -a doctor -d 'Check tools, sudo, and profiles'
+complete -c lapin -n __fish_use_subcommand -a cleanup -d 'Remove stale vpn-slice entries from /etc/hosts'
 complete -c lapin -n __fish_use_subcommand -a remove -d 'Delete a profile and its saved password'
 complete -c lapin -n __fish_use_subcommand -a help -d 'Show help'
 complete -c lapin -n __fish_use_subcommand -a '(__lapin_profiles)' -d Profile
@@ -33,3 +34,4 @@ complete -c lapin -n __lapin_needs_profile -a '(__lapin_profiles)' -d Profile
 complete -c lapin -n '__fish_seen_subcommand_from password' -l stdin -d 'Read the password from stdin'
 complete -c lapin -n '__fish_seen_subcommand_from status' -l verify -d 'Fail unless everything goes through the tunnel'
 complete -c lapin -n '__fish_seen_subcommand_from status' -l json -d 'Machine-readable output'
+complete -c lapin -n '__fish_seen_subcommand_from cleanup' -s y -l yes -d "Don't ask before removing"

@@ -20,6 +20,7 @@ func printUsage() {
                                     profiles; --verify fails unless everything goes through the
                                     tunnel; --json prints machine-readable output
       lapin doctor                  Check dependencies, profiles, and common misconfiguration
+      lapin cleanup [-y]            Remove /etc/hosts entries left behind by crashed tunnels
       lapin remove <profile>        Delete the profile and its saved password
       lapin help, -h, --help        Show this help
       lapin --version, -v           Show the version
@@ -76,6 +77,10 @@ func run() -> Int32 {
         case "status":
             let parsed = try parseArguments(commandArguments, flags: ["--verify", "--json"])
             return try showStatus(named: parsed.singleProfile(), verify: parsed.has("--verify"), json: parsed.has("--json"))
+        case "cleanup":
+            let parsed = try parseArguments(commandArguments, flags: ["-y", "--yes"])
+            guard parsed.profiles.isEmpty else { throw LapinError("'cleanup' takes no profile.") }
+            return try cleanup(skipQuestion: parsed.has("-y") || parsed.has("--yes"))
         case "list":
             guard commandArguments.isEmpty else { throw LapinError("'list' takes no arguments.") }
             return listProfiles()

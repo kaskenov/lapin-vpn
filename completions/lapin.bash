@@ -16,7 +16,7 @@ _lapin() {
     if [ "$COMP_CWORD" -eq 1 ]; then
         case "$cur" in
             -*) COMPREPLY=( $(compgen -W "--help --version -h -v" -- "$cur") ) ;;
-            *) COMPREPLY=( $(compgen -W "connect create edit password show copy rename list status doctor remove help $(_lapin_profiles)" -- "$cur") ) ;;
+            *) COMPREPLY=( $(compgen -W "connect create edit password show copy rename list status doctor cleanup remove help $(_lapin_profiles)" -- "$cur") ) ;;
         esac
         return 0
     fi
@@ -30,6 +30,9 @@ _lapin() {
                 -*) COMPREPLY=( $(compgen -W "--verify --json" -- "$cur") ) ;;
                 *) COMPREPLY=( $(compgen -W "$(_lapin_profiles)" -- "$cur") ) ;;
             esac
+            ;;
+        cleanup)
+            [ "$COMP_CWORD" -eq 2 ] && COMPREPLY=( $(compgen -W "-y" -- "$cur") )
             ;;
         password)
             case "$cur" in

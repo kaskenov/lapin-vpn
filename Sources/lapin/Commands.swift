@@ -133,3 +133,34 @@ func copyOrRename(from source: String, to target: String, rename: Bool) throws -
     }
     return 0
 }
+
+/// Removes vpn-slice `/etc/hosts` entries left behind by tunnels that are gone.
+func cleanup(skipQuestion: Bool) throws -> Int32 {
+    let (hosts, stale) = findStaleHostsEntries()
+    guard !stale.isEmpty else {
+        print("No stale vpn-slice entries in /etc/hosts.")
+        return 0
+    }
+
+    let count = "\(stale.count) stale vpn-slice entr\(stale.count == 1 ? "y" : "ies")"
+    print("Found \(count) in /etc/hosts:")
+    for item in stale {
+        let entry = item.entry
+        let reason = item.interfaceExists
+            ? "\(entry.interface) belongs to no connected lapin profile"
+            : "\(entry.interface) is gone"
+        print("  \(entry.address) \(entry.names.joined(separator: " "))  (\(reason))")
+    }
+
+    if !skipQuestion {
+        print("Remove \(stale.count == 1 ? "it" : "them")? sudo will ask for your Mac password. [y/N] ", terminator: "")
+        fflush(stdout)
+        guard let answer = readLine()?.lowercased(), answer == "y" || answer == "yes" else {
+            print("Cancelled.")
+            return 1
+        }
+    }
+    try replaceHostsFile(original: hosts, updated: removingLines(Set(stale.map(\.entry.line)), from: hosts))
+    print("Removed \(count).")
+    return 0
+}

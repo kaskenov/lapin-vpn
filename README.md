@@ -86,12 +86,13 @@ If the profile has no saved VPN password, lapin asks for it first (hidden input)
 | `lapin rename <from> <to>` | Like `copy`, then remove the old profile and its keychain item. Refused while `<from>` is connected |
 | `lapin list` | Show all profiles, whether a password is saved, and which are connected |
 | `lapin status [profile] [--verify] [--json]` | Show the tunnel interface, uptime, reconnects, routes, and `/etc/hosts` entries of connected profiles ([details](#check-the-tunnel)) |
-| `lapin doctor` | Check Homebrew tools, sudo, profiles, keychain passwords, and overlapping routes or hosts |
+| `lapin doctor` | Check Homebrew tools, sudo, profiles, keychain passwords, stale `/etc/hosts` entries, and overlapping routes or hosts |
+| `lapin cleanup [-y]` | Remove `/etc/hosts` entries that `vpn-slice` left behind after a crash, `kill -9`, or power loss. Lists them and asks first (`-y` skips the question) |
 | `lapin remove <profile>` | Delete the profile and its saved password (asks first; refused while connected) |
 | `lapin help`, `-h`, `--help` | Show help |
 | `lapin --version`, `-v` | Show the version |
 
-`[profile]` defaults to `default`. The command names (`connect`, `create`, `edit`, `password`, `show`, `copy`, `rename`, `list`, `status`, `doctor`, `remove`, `help`) can't be used as profile names.
+`[profile]` defaults to `default`. The command names (`connect`, `create`, `edit`, `password`, `show`, `copy`, `rename`, `list`, `status`, `doctor`, `cleanup`, `remove`, `help`) can't be used as profile names.
 
 ## Profile format
 
@@ -277,7 +278,7 @@ Do not add a `NOPASSWD` sudoers rule for `openconnect`. `openconnect -s` runs an
 | An internal host doesn't resolve | Add its full hostname to `hosts`, then reconnect. |
 | `route '…' is not a subnet` | `routes` only takes subnets or IPs. Move hostnames to `hosts`. |
 | `Profile 'x' is already connected in another terminal` | Find that terminal and use it, or press Ctrl+C there first. `lapin list` shows what's connected. |
-| `/etc/hosts` entries remain after a crash or `kill -9` | Remove lines ending in `vpn-slice-utunN AUTOCREATED` with `sudo nano /etc/hosts`. Disconnecting normally with Ctrl+C cleans them up for you. |
+| `/etc/hosts` entries remain after a crash, `kill -9`, or power loss | Run `lapin cleanup`. It removes lines tagged `vpn-slice-utunN AUTOCREATED` whose tunnel is gone or belongs to no connected lapin profile, with one `sudo` call, and leaves the rest of the file untouched. `lapin doctor` warns when there are any. Disconnecting normally with Ctrl+C cleans them up for you. |
 
 ## Uninstall
 
