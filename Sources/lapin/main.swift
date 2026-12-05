@@ -11,6 +11,9 @@ func printUsage() {
       lapin password [profile] [--stdin]
                                     Save the profile's VPN password in the keychain;
                                     --stdin reads it from the first line of stdin
+      lapin show [profile]          Print the profile with defaults filled in (never the password)
+      lapin copy <from> <to>        Copy a profile and its saved password
+      lapin rename <from> <to>      Rename a profile and move its saved password
       lapin list                    Show all profiles and whether a password is saved
       lapin doctor                  Check dependencies, profiles, and common misconfiguration
       lapin remove <profile>        Delete the profile and its saved password
@@ -55,6 +58,17 @@ func run() -> Int32 {
         case "password":
             let parsed = try parseArguments(commandArguments, flags: ["--stdin"])
             return try savePassword(named: parsed.singleProfile() ?? "default", fromStandardInput: parsed.has("--stdin"))
+        case "show":
+            let profile = try loadProfilePrintingWarnings(named: profileArgument(from: commandArguments) ?? "default")
+            print(try ResolvedProfile(profile).json())
+            return 0
+        case "copy", "rename":
+            let command = arguments[0]
+            let profiles = try parseArguments(commandArguments).profiles
+            guard profiles.count == 2 else {
+                throw LapinError("Usage: 'lapin \(command) <from> <to>'.")
+            }
+            return try copyOrRename(from: profiles[0], to: profiles[1], rename: command == "rename")
         case "list":
             guard commandArguments.isEmpty else { throw LapinError("'list' takes no arguments.") }
             return listProfiles()

@@ -24,7 +24,7 @@ That installs the `lapin` command, plus `openconnect` and `vpn-slice`. The binar
 
 ### Shell completions
 
-Homebrew also installs completions for zsh, bash, and fish. Tab completes the commands, and the profile names from `~/.config/lapin/` after `lapin`, `connect`, `edit`, `password`, and `remove`.
+Homebrew also installs completions for zsh, bash, and fish. Tab completes the commands, their options, and the profile names from `~/.config/lapin/` after `lapin` and the commands that take a profile.
 
 - **zsh:** works if your `~/.zshrc` adds Homebrew's functions to `fpath` before `compinit`. Oh My Zsh and most setups that run `brew shellenv` already do this. Otherwise add:
   ```sh
@@ -81,13 +81,16 @@ If the profile has no saved VPN password, lapin asks for it first (hidden input)
 | `lapin create [profile]` | Create a profile from the template and open it in the editor |
 | `lapin edit [profile]` | Open an existing profile in the editor |
 | `lapin password [profile] [--stdin]` | Save the profile's VPN password in the keychain. `--stdin` reads it from the first line of stdin instead of the terminal |
+| `lapin show [profile]` | Print the profile as JSON with every default filled in (protocol, tool paths, HIP report, reconnect, keepAlive): what lapin will actually use. Never prints the password |
+| `lapin copy <from> <to>` | Copy a profile. The copy gets `keychainService` `lapin.<to>` and a copy of the saved password (macOS may ask once for keychain access) |
+| `lapin rename <from> <to>` | Like `copy`, then remove the old profile and its keychain item. Refused while `<from>` is connected |
 | `lapin list` | Show all profiles, whether a password is saved, and which are connected |
 | `lapin doctor` | Check Homebrew tools, sudo, profiles, keychain passwords, and overlapping routes or hosts |
 | `lapin remove <profile>` | Delete the profile and its saved password (asks first; refused while connected) |
 | `lapin help`, `-h`, `--help` | Show help |
 | `lapin --version`, `-v` | Show the version |
 
-`[profile]` defaults to `default`. The command names (`connect`, `create`, `edit`, `password`, `list`, `remove`, `help`) can't be used as profile names.
+`[profile]` defaults to `default`. The command names (`connect`, `create`, `edit`, `password`, `show`, `copy`, `rename`, `list`, `doctor`, `remove`, `help`) can't be used as profile names.
 
 ## Profile format
 

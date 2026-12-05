@@ -118,3 +118,17 @@ func removeProfile(named name: String) throws -> Int32 {
     print("Removed '\(name)'.")
     return 0
 }
+func copyOrRename(from source: String, to target: String, rename: Bool) throws -> Int32 {
+    let result = rename
+        ? try renameProfile(from: source, to: target)
+        : try copyProfile(from: source, to: target)
+    let verb = rename ? "Renamed" : "Copied"
+    print("\(verb) '\(source)' to '\(target)' (keychainService \(defaultKeychainService(named: target))).")
+    switch result {
+    case .copied:
+        print(rename ? "Moved the saved password to the new keychain item." : "Copied the saved password to the new keychain item.")
+    case .noneSaved:
+        print("'\(source)' had no saved password. Save one with 'lapin password \(target)'.")
+    }
+    return 0
+}

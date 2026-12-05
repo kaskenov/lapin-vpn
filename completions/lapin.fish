@@ -7,7 +7,7 @@ end
 function __lapin_needs_profile
     set -l tokens (commandline -opc)
     test (count $tokens) -eq 2
-    and contains -- $tokens[2] connect edit password remove
+    and contains -- $tokens[2] connect edit password remove show copy rename
 end
 
 complete -c lapin -f
@@ -16,6 +16,9 @@ complete -c lapin -n __fish_use_subcommand -a connect -d 'Connect to a profile'
 complete -c lapin -n __fish_use_subcommand -a create -d 'Create a profile from the template'
 complete -c lapin -n __fish_use_subcommand -a edit -d 'Open a profile in the editor'
 complete -c lapin -n __fish_use_subcommand -a password -d 'Save the VPN password in the keychain'
+complete -c lapin -n __fish_use_subcommand -a show -d 'Print a profile with defaults filled in'
+complete -c lapin -n __fish_use_subcommand -a copy -d 'Copy a profile and its saved password'
+complete -c lapin -n __fish_use_subcommand -a rename -d 'Rename a profile and move its saved password'
 complete -c lapin -n __fish_use_subcommand -a list -d 'Show profiles, saved passwords, and connections'
 complete -c lapin -n __fish_use_subcommand -a doctor -d 'Check tools, sudo, and profiles'
 complete -c lapin -n __fish_use_subcommand -a remove -d 'Delete a profile and its saved password'

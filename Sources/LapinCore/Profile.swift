@@ -145,7 +145,7 @@ public func profileTemplate(named name: String) -> String {
       "$schema": "\(profileSchemaURL)",
       "host": "vpn.example.com",
       "username": "your.name",
-      "keychainService": "lapin.\(name)",
+      "keychainService": "\(defaultKeychainService(named: name))",
       "keychainAccount": "your.name",
       "routes": ["10.0.0.0/8"],
       "hosts": ["intranet.example.com"]

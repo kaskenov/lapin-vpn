@@ -16,13 +16,13 @@ _lapin() {
     if [ "$COMP_CWORD" -eq 1 ]; then
         case "$cur" in
             -*) COMPREPLY=( $(compgen -W "--help --version -h -v" -- "$cur") ) ;;
-            *) COMPREPLY=( $(compgen -W "connect create edit password list doctor remove help $(_lapin_profiles)" -- "$cur") ) ;;
+            *) COMPREPLY=( $(compgen -W "connect create edit password show copy rename list doctor remove help $(_lapin_profiles)" -- "$cur") ) ;;
         esac
         return 0
     fi
 
     case "${COMP_WORDS[1]}" in
-        connect|edit|remove)
+        connect|edit|remove|show|copy|rename)
             [ "$COMP_CWORD" -eq 2 ] && COMPREPLY=( $(compgen -W "$(_lapin_profiles)" -- "$cur") )
             ;;
         password)

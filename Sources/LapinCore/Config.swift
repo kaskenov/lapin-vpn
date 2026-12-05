@@ -9,7 +9,10 @@ public let configDirectory = FileManager.default.homeDirectoryForCurrentUser
     .appendingPathComponent(".config/lapin", isDirectory: true)
 
 /// Subcommand names; reserved so `lapin <profile>` can never be mistaken for a command.
-public let commandNames: Set<String> = ["connect", "create", "edit", "password", "list", "remove", "doctor", "help"]
+public let commandNames: Set<String> = [
+    "connect", "create", "edit", "password", "list", "remove", "doctor", "help",
+    "show", "copy", "rename",
+]
 
 /// Where Homebrew lives, and how lapin found out.
 public struct HomebrewPrefix: Equatable {
