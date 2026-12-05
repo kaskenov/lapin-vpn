@@ -128,7 +128,7 @@ public func renameProfile(from source: String, to target: String) throws -> Pass
         throw LapinError("Profile '\(source)' not found.")
     }
     guard !isConnected(named: source) else {
-        throw LapinError("Profile '\(source)' is connected. Disconnect it (Ctrl+C in its terminal) first.")
+        throw LapinError("Profile '\(source)' is connected. Disconnect it first: 'lapin down \(source)'.")
     }
     let sourceProfile = try loadProfile(named: source)
     let result = try copyProfile(from: source, to: target)

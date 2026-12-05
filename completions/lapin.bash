@@ -16,7 +16,7 @@ _lapin() {
     if [ "$COMP_CWORD" -eq 1 ]; then
         case "$cur" in
             -*) COMPREPLY=( $(compgen -W "--help --version -h -v" -- "$cur") ) ;;
-            *) COMPREPLY=( $(compgen -W "connect create edit password show copy rename list status doctor cleanup remove set unset help $(_lapin_profiles)" -- "$cur") ) ;;
+            *) COMPREPLY=( $(compgen -W "connect up down logs create edit password show copy rename list status doctor cleanup remove set unset help $(_lapin_profiles)" -- "$cur") ) ;;
         esac
         return 0
     fi
@@ -35,15 +35,27 @@ _lapin() {
             [ "$COMP_CWORD" -eq 2 ] && COMPREPLY=( $(compgen -W "$(_lapin_profiles)" -- "$cur") )
             [ "$COMP_CWORD" -eq 3 ] && COMPREPLY=( $(compgen -W "host username keychainService keychainAccount routes hosts protocol openconnectPath vpnSlicePath hipReport reconnect reconnectOnNetworkChange mfa openconnectArguments keepAlive.host keepAlive.intervalMinutes passwordCommand onConnect onDisconnect notifications certificate certificateKey" -- "$cur") )
             ;;
-        connect|show)
+        connect|up|show)
             case "$cur" in
-                -*) COMPREPLY=( $(compgen -W "--json" -- "$cur") ) ;;
+                -*) COMPREPLY=( $(compgen -W "--json $( [ "${COMP_WORDS[1]}" = show ] || echo -d )" -- "$cur") ) ;;
                 *) COMPREPLY=( $(compgen -W "$(_lapin_profiles)" -- "$cur") ) ;;
             esac
             ;;
         remove)
             case "$cur" in
                 -*) COMPREPLY=( $(compgen -W "-y" -- "$cur") ) ;;
+                *) COMPREPLY=( $(compgen -W "$(_lapin_profiles)" -- "$cur") ) ;;
+            esac
+            ;;
+        down)
+            case "$cur" in
+                -*) COMPREPLY=( $(compgen -W "--all" -- "$cur") ) ;;
+                *) COMPREPLY=( $(compgen -W "$(_lapin_profiles)" -- "$cur") ) ;;
+            esac
+            ;;
+        logs)
+            case "$cur" in
+                -*) COMPREPLY=( $(compgen -W "-f" -- "$cur") ) ;;
                 *) COMPREPLY=( $(compgen -W "$(_lapin_profiles)" -- "$cur") ) ;;
             esac
             ;;

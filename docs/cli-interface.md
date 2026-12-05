@@ -23,6 +23,7 @@ A connection that ends returns openconnect's exit code, which can be any value.
 | Connecting without a saved password | `password` | `lapin password <profile> --stdin`, or `passwordCommand` |
 | Connecting with `"mfa": "prompt"` | `otp` | Run it in a terminal |
 | `lapin password <profile>` without `--stdin` | `password` | `--stdin` |
+| `lapin up <profile> -d` when sudo has no cached credentials | `sudo` | Run it in a terminal, or `sudo -v` first |
 | `lapin remove`, `lapin cleanup` | `confirmation` | `-y` |
 | `lapin create`, `lapin edit` (no editor without a terminal) | `editor` | |
 
@@ -55,6 +56,7 @@ With `--json`, a failing command prints this on stdout instead of a message on s
 {
   "profiles": [
     {
+      "background": false,
       "connected": true,
       "error": null,
       "host": "vpn.example.com",
@@ -67,7 +69,7 @@ With `--json`, a failing command prints this on stdout instead of a message on s
 }
 ```
 
-`password` is `keychain` (saved), `command` (`passwordCommand`), or `none` (lapin asks when connecting). For a profile that can't be loaded, `error` holds the reason and `host`, `username`, and `password` are `null`.
+`password` is `keychain` (saved), `command` (`passwordCommand`), or `none` (lapin asks when connecting). `background` is true for a connection started with `lapin up -d`. For a profile that can't be loaded, `error` holds the reason and `host`, `username`, and `password` are `null`.
 
 ### `lapin show <profile> --json`
 
@@ -88,6 +90,7 @@ With `--json`, a failing command prints this on stdout instead of a message on s
   "profiles": [
     {
       "address": "10.8.0.12",
+      "background": true,
       "connected": true,
       "error": null,
       "hosts": [{ "address": "10.1.2.3", "interface": "utun4", "names": ["jira.example.com"], "ok": true }],
@@ -106,7 +109,7 @@ With `--json`, a failing command prints this on stdout instead of a message on s
 }
 ```
 
-Without a profile, only connected profiles are listed. `verified` is true when every route, host entry, and profile host goes through the tunnel. `interface` is `null` while the tunnel is coming up.
+Without a profile, only connected profiles are listed. `background` is true for `lapin up -d` connections (`null` for sessions started by lapin 0.4 or older). `verified` is true when every route, host entry, and profile host goes through the tunnel. `interface` is `null` while the tunnel is coming up.
 
 ### `lapin doctor --json`
 
@@ -166,3 +169,9 @@ An unknown key or a value of the wrong type is a usage error (exit code 2). The 
 `lapin status --watch` without `--json` prints the same events for people.
 
 Each connection writes its events to `~/.config/lapin/.<profile>.events`, starting afresh on every run. The file stays after lapin exits so a late reader sees how the last run ended.
+
+## Connecting and disconnecting
+
+- `lapin up <profile> -d` connects and returns once the tunnel is up (exit code 0), leaving the connection running in the background. With `--json` it then prints the profile's `status` document. If the connection fails before that, it exits with lapin's exit code; 3 with `"input": "sudo"` when sudo would have to ask for the Mac password and there's no terminal. Front-ends should run it in a terminal (SwiftBar: `terminal=true`) so sudo can ask.
+- `lapin down <profile>` disconnects and returns when the connection is gone: 0, or 4 if it wasn't connected. `lapin down --all` disconnects every profile.
+- `lapin logs <profile> [-f]` prints `~/Library/Logs/lapin/<profile>.log`.

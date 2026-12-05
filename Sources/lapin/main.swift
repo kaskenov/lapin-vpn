@@ -6,6 +6,10 @@ func printUsage() {
     Usage:
       lapin [profile]               Connect (same as 'lapin connect')
       lapin connect [profile]       Connect using ~/.config/lapin/<profile>.json; Ctrl+C disconnects
+      lapin up [profile] [-d]       Same as connect; -d keeps the VPN running in the background
+                                    once it's up, so the terminal can be closed
+      lapin down [profile|--all]    Disconnect a connection (background or not) and wait for it
+      lapin logs [profile] [-f]     Show a background connection's log; -f follows it
       lapin create [profile]        Create a profile from a template and open it in $EDITOR (nano if unset)
       lapin edit [profile]          Open an existing profile in $EDITOR
       lapin create|edit [profile] --from-json <file|->
@@ -58,6 +62,18 @@ func run() -> Int32 {
     // With --json, errors are printed as JSON on stdout too, so a program reads one format.
     let json = arguments.contains("--json")
 
+    // Background mode's own processes; see Background.swift.
+    switch arguments.first {
+    case "__daemon":
+        return arguments.count == 2 ? runDaemon(named: arguments[1]) : ExitCode.usage
+    case "__helper":
+        return runHelperLauncher(Array(arguments.dropFirst()))
+    case "__helper-run":
+        return runHelperProcess(Array(arguments.dropFirst()))
+    default:
+        break
+    }
+
     // Under sudo the login keychain isn't reachable, so refuse early with a clear message.
     if getuid() == 0 {
         fputs("lapin: run without sudo; it will ask for your password when starting openconnect.\n", stderr)
@@ -73,10 +89,23 @@ func run() -> Int32 {
         case "--version", "-v":
             print("lapin \(LapinVersion.current)")
             return 0
-        case "connect":
-            let parsed = try parseArguments(commandArguments, flags: ["--json"])
+        case "connect", "up":
+            let parsed = try parseArguments(commandArguments, flags: ["--json", "-d", "--detach"])
             let name = try parsed.singleProfile() ?? "default"
-            return try connect(loadProfilePrintingWarnings(named: name), named: name)
+            let profile = try loadProfilePrintingWarnings(named: name)
+            if parsed.has("-d") || parsed.has("--detach") {
+                return try startInBackground(profile, named: name, json: json)
+            }
+            return try connect(profile, named: name)
+        case "down":
+            let parsed = try parseArguments(commandArguments, flags: ["--all", "--json"])
+            if parsed.has("--all"), !parsed.profiles.isEmpty {
+                throw LapinError("Give a profile or --all, not both.", kind: .usage)
+            }
+            return try disconnect(named: parsed.singleProfile(), all: parsed.has("--all"))
+        case "logs":
+            let parsed = try parseArguments(commandArguments, flags: ["-f", "--follow"])
+            return try showLogs(named: parsed.singleProfile() ?? "default", follow: parsed.has("-f") || parsed.has("--follow"))
         case "create", "edit":
             var rest = commandArguments
             let source = try takeOption("--from-json", from: &rest)
@@ -132,9 +161,13 @@ func run() -> Int32 {
             return try removeProfile(named: name, skipQuestion: parsed.has("-y") || parsed.has("--yes"))
         default:
             // `lapin`, `lapin <profile>` or `lapin --config=<profile>`: shorthand for connect.
-            let parsed = try parseArguments(arguments, flags: ["--json"])
+            let parsed = try parseArguments(arguments, flags: ["--json", "-d", "--detach"])
             let name = try parsed.singleProfile() ?? "default"
-            return try connect(loadProfilePrintingWarnings(named: name), named: name)
+            let profile = try loadProfilePrintingWarnings(named: name)
+            if parsed.has("-d") || parsed.has("--detach") {
+                return try startInBackground(profile, named: name, json: json)
+            }
+            return try connect(profile, named: name)
         }
     } catch {
         if json, let output = try? prettyJSON(ErrorReport(error)) {

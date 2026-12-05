@@ -7,12 +7,15 @@ end
 function __lapin_needs_profile
     set -l tokens (commandline -opc)
     test (count $tokens) -eq 2
-    and contains -- $tokens[2] connect create edit password remove show copy rename status set unset
+    and contains -- $tokens[2] connect up down logs create edit password remove show copy rename status set unset
 end
 
 complete -c lapin -f
 
 complete -c lapin -n __fish_use_subcommand -a connect -d 'Connect to a profile'
+complete -c lapin -n __fish_use_subcommand -a up -d 'Connect; -d keeps it running in the background'
+complete -c lapin -n __fish_use_subcommand -a down -d 'Disconnect a profile'
+complete -c lapin -n __fish_use_subcommand -a logs -d "Show a background connection's log"
 complete -c lapin -n __fish_use_subcommand -a create -d 'Create a profile from the template'
 complete -c lapin -n __fish_use_subcommand -a edit -d 'Open a profile in the editor'
 complete -c lapin -n __fish_use_subcommand -a password -d 'Save the VPN password in the keychain'
@@ -40,5 +43,8 @@ complete -c lapin -n '__fish_seen_subcommand_from status' -l verify -d 'Fail unl
 complete -c lapin -n '__fish_seen_subcommand_from status' -l json -d 'Machine-readable output'
 complete -c lapin -n '__fish_seen_subcommand_from status' -l watch -d 'Print connection events as they happen'
 complete -c lapin -n '__fish_seen_subcommand_from cleanup remove' -s y -l yes -d "Don't ask before removing"
-complete -c lapin -n '__fish_seen_subcommand_from list show doctor connect' -l json -d 'Machine-readable output'
+complete -c lapin -n '__fish_seen_subcommand_from connect up' -s d -l detach -d 'Keep running in the background once connected'
+complete -c lapin -n '__fish_seen_subcommand_from down' -l all -d 'Disconnect every profile'
+complete -c lapin -n '__fish_seen_subcommand_from logs' -s f -l follow -d 'Follow the log'
+complete -c lapin -n '__fish_seen_subcommand_from list show doctor connect up' -l json -d 'Machine-readable output'
 complete -c lapin -l non-interactive -d 'Never ask; fail with exit code 3 instead'

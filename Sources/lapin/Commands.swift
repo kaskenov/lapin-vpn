@@ -138,7 +138,8 @@ func listProfiles(json: Bool) throws -> Int32 {
         case .keychain: mark = "✓"
         case .none: mark = "✗ no password"
         }
-        print("  \(padded)  \(host)  \(mark)\(entry.connected ? "  ● connected" : "")")
+        let state = !entry.connected ? "" : entry.background ? "  ● connected in the background" : "  ● connected"
+        print("  \(padded)  \(host)  \(mark)\(state)")
     }
     return 0
 }
@@ -150,7 +151,7 @@ func removeProfile(named name: String, skipQuestion: Bool) throws -> Int32 {
         throw LapinError("Profile '\(name)' not found.")
     }
     guard !isConnected(named: name) else {
-        throw LapinError("Profile '\(name)' is connected. Disconnect it (Ctrl+C in its terminal) first.")
+        throw LapinError("Profile '\(name)' is connected. Disconnect it first: 'lapin down \(name)'.")
     }
     // A broken profile can still be removed; only the keychain cleanup needs it to parse.
     let profile = try? loadProfile(named: name)

@@ -64,14 +64,15 @@ public func oneTimeCodePrompt(for name: String, openconnectPrompt: String) -> St
     return label.isEmpty ? "One-time code for \(name): " : "One-time code for \(name) (\(label)): "
 }
 
-/// A running `sudo openconnect`; with a prompt relay, `waitForExit()` also waits for the relay to
-/// finish copying the last output.
+/// A running openconnect; with a prompt relay, `waitForExit()` also waits for the relay to finish
+/// copying the last output.
 public struct OpenconnectProcess {
     public let pid: pid_t
+    fileprivate let wait: () -> Int32
     fileprivate let relayFinished: DispatchSemaphore?
 
     public func waitForExit() -> Int32 {
-        let status = LapinCore.waitForExit(pid)
+        let status = wait()
         _ = relayFinished?.wait(timeout: .now() + 2)
         return status
     }
@@ -82,6 +83,20 @@ public struct OpenconnectProcess {
 /// code) are answered after openconnect asks for them, never before.
 public func startOpenconnect(_ arguments: [String], password: String, answerPrompt: ((String) -> String?)? = nil) throws -> OpenconnectProcess {
     // sudo prompts for the Mac password on /dev/tty, so stdin carries only the VPN password.
+    try startOpenconnect(password: password, answerPrompt: answerPrompt) { standardInput, standardError in
+        let pid = try spawn("/usr/bin/sudo", arguments, standardInput: standardInput, standardError: standardError)
+        return (pid, { waitForExit(pid) })
+    }
+}
+
+/// Like `startOpenconnect(_:password:answerPrompt:)`, with `launch` starting openconnect with the
+/// given stdin and stderr (nil: lapin's own). `launch` returns its pid and how to wait for its exit
+/// status; the descriptors are closed after it returns.
+public func startOpenconnect(
+    password: String,
+    answerPrompt: ((String) -> String?)?,
+    launch: (_ standardInput: Int32, _ standardError: Int32?) throws -> (pid: pid_t, wait: () -> Int32)
+) throws -> OpenconnectProcess {
     let (stdinRead, stdinWrite) = try makePipe()
     var stderrPipe: (read: Int32, write: Int32)?
     if answerPrompt != nil {
@@ -94,9 +109,9 @@ public func startOpenconnect(_ arguments: [String], password: String, answerProm
         }
     }
 
-    let pid: pid_t
+    let launched: (pid: pid_t, wait: () -> Int32)
     do {
-        pid = try spawn("/usr/bin/sudo", arguments, standardInput: stdinRead, standardError: stderrPipe?.write)
+        launched = try launch(stdinRead, stderrPipe?.write)
     } catch {
         [stdinRead, stdinWrite, stderrPipe?.read, stderrPipe?.write].compactMap { $0 }.forEach { close($0) }
         throw error
@@ -109,7 +124,7 @@ public func startOpenconnect(_ arguments: [String], password: String, answerProm
 
     guard let answerPrompt, let stderrPipe else {
         close(stdinWrite)
-        return OpenconnectProcess(pid: pid, relayFinished: nil)
+        return OpenconnectProcess(pid: launched.pid, wait: launched.wait, relayFinished: nil)
     }
     let finished = DispatchSemaphore(value: 0)
     Thread.detachNewThread {
@@ -117,11 +132,11 @@ public func startOpenconnect(_ arguments: [String], password: String, answerProm
         close(stderrPipe.read)
         finished.signal()
     }
-    return OpenconnectProcess(pid: pid, relayFinished: finished)
+    return OpenconnectProcess(pid: launched.pid, wait: launched.wait, relayFinished: finished)
 }
 
 /// A pipe whose ends aren't inherited by programs lapin starts later (pings, hooks).
-func makePipe() throws -> (read: Int32, write: Int32) {
+public func makePipe() throws -> (read: Int32, write: Int32) {
     var ends: [Int32] = [0, 0]
     guard pipe(&ends) == 0 else {
         throw LapinError("Could not create pipe: \(String(cString: strerror(errno)))")

@@ -11,13 +11,16 @@ public struct SessionState: Codable, Equatable {
     public var reconnects: Int
     /// The tunnel interface (`utun4`), once lapin has seen it come up.
     public var interface: String?
+    /// Started with `lapin up -d`; nil in files written by lapin 0.6 and older.
+    public var background: Bool?
 
-    public init(pid: Int32, startedAt: Date, sessionStartedAt: Date, reconnects: Int = 0, interface: String? = nil) {
+    public init(pid: Int32, startedAt: Date, sessionStartedAt: Date, reconnects: Int = 0, interface: String? = nil, background: Bool = false) {
         self.pid = pid
         self.startedAt = startedAt
         self.sessionStartedAt = sessionStartedAt
         self.reconnects = reconnects
         self.interface = interface
+        self.background = background
     }
 
     public static func decode(_ data: Data) -> SessionState? {
@@ -57,11 +60,11 @@ public final class SessionRecorder {
     /// Called on a background queue once per session, when its tunnel interface has come up.
     public var onTunnelUp: ((String) -> Void)?
 
-    public init(name: String, profile: Profile) {
+    public init(name: String, profile: Profile, background: Bool = false) {
         self.name = name
         self.profile = profile
         let now = Date()
-        state = SessionState(pid: getpid(), startedAt: now, sessionStartedAt: now)
+        state = SessionState(pid: getpid(), startedAt: now, sessionStartedAt: now, background: background)
     }
 
     /// Call right before starting openconnect.

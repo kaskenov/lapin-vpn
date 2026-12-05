@@ -14,7 +14,9 @@ public func shellQuote(_ value: String) -> String {
 /// `standardOutput`, and `standardError` replace single streams with the given descriptors, and
 /// `environment` adds variables to lapin's own. `newProcessGroup` puts the child in a group of its
 /// own (with the child's pid as its id), so it can be killed along with its children and Ctrl+C
-/// doesn't reach it.
+/// doesn't reach it. `newSession` detaches it from the terminal entirely (a new session without a
+/// controlling terminal), so closing the terminal doesn't end it. `descriptors` passes more open
+/// descriptors, mapping the child's descriptor number to one of lapin's.
 public func spawn(
     _ path: String,
     _ arguments: [String],
@@ -23,7 +25,9 @@ public func spawn(
     standardError: Int32? = nil,
     quiet: Bool = false,
     environment: [String: String] = [:],
-    newProcessGroup: Bool = false
+    newProcessGroup: Bool = false,
+    newSession: Bool = false,
+    descriptors: [Int32: Int32] = [:]
 ) throws -> pid_t {
     var fileActions: posix_spawn_file_actions_t?
     posix_spawn_file_actions_init(&fileActions)
@@ -43,20 +47,35 @@ public func spawn(
         }
     }
 
-    // Close every other descriptor in the child, and give it default SIGINT/SIGTERM handling.
+    for (target, source) in descriptors {
+        posix_spawn_file_actions_adddup2(&fileActions, source, target)
+    }
+
+    // Close every other descriptor in the child, and give it default handling of the signals lapin catches or ignores.
     var attributes: posix_spawnattr_t?
     posix_spawnattr_init(&attributes)
     defer { posix_spawnattr_destroy(&attributes) }
-    var flags = POSIX_SPAWN_CLOEXEC_DEFAULT | POSIX_SPAWN_SETSIGDEF
+    // Children start with no blocked signals: a child spawned from a dispatch queue or test thread
+    // would otherwise inherit its mask, and never see SIGTERM.
+    var flags = POSIX_SPAWN_CLOEXEC_DEFAULT | POSIX_SPAWN_SETSIGDEF | POSIX_SPAWN_SETSIGMASK
+    var noSignals = sigset_t()
+    sigemptyset(&noSignals)
+    posix_spawnattr_setsigmask(&attributes, &noSignals)
     if newProcessGroup {
         flags |= POSIX_SPAWN_SETPGROUP
         posix_spawnattr_setpgroup(&attributes, 0)
+    }
+    if newSession {
+        flags |= POSIX_SPAWN_SETSID
     }
     posix_spawnattr_setflags(&attributes, Int16(flags))
     var defaultSignals = sigset_t()
     sigemptyset(&defaultSignals)
     sigaddset(&defaultSignals, SIGINT)
     sigaddset(&defaultSignals, SIGTERM)
+    // Background lapin ignores these; its children shouldn't inherit that.
+    sigaddset(&defaultSignals, SIGHUP)
+    sigaddset(&defaultSignals, SIGPIPE)
     posix_spawnattr_setsigdefault(&attributes, &defaultSignals)
 
     let argv = ([path] + arguments).map { strdup($0) } + [nil]

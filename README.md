@@ -80,6 +80,8 @@ lapin work
 
 Run it **without** `sudo`. It asks for your Mac password when it starts `openconnect` (or for Touch ID, [below](#touch-id-for-sudo)). Leave the terminal open while you need the VPN, and press **Ctrl+C** to disconnect.
 
+To keep the VPN up without a terminal, use [background mode](#background-mode): `lapin up work -d`.
+
 If the profile has no saved VPN password, lapin asks for it first (hidden input). After a connection that lasted, it asks once on exit: `Save the VPN password for 'work' in the keychain? [y/N]`. Answer `n` (or just press Enter) to never store it. Without a terminal (stdin is a pipe or a file), lapin doesn't ask and fails with `No saved password`.
 
 ## Commands
@@ -88,6 +90,9 @@ If the profile has no saved VPN password, lapin asks for it first (hidden input)
 | --- | --- |
 | `lapin [profile]` | Connect (same as `lapin connect`) |
 | `lapin connect [profile]` | Connect using `~/.config/lapin/<profile>.json`; Ctrl+C disconnects |
+| `lapin up [profile] [-d]` | Same as `connect`; with `-d` the connection keeps running in the background once it's up ([details](#background-mode)) |
+| `lapin down [profile]`, `lapin down --all` | Disconnect, as Ctrl+C would, and wait until it's done. Works for background and foreground connections |
+| `lapin logs [profile] [-f]` | Show a background connection's log; `-f` follows it |
 | `lapin create [profile]` | Create a profile from the template and open it in the editor |
 | `lapin edit [profile]` | Open an existing profile in the editor |
 | `lapin create\|edit [profile] --from-json <file\|->` | Write the whole profile from JSON (`-` reads stdin), without an editor. Refused if the JSON isn't a valid profile; the old file stays as it was |
@@ -108,7 +113,7 @@ If the profile has no saved VPN password, lapin asks for it first (hidden input)
 
 Scripts and front-ends: `--json` on `list`, `show`, `status`, and `doctor` prints machine-readable output, and errors as JSON too. `--non-interactive` (implied when stdin isn't a terminal) makes lapin fail with exit code 3 instead of asking for anything. Formats and exit codes are in [docs/cli-interface.md](docs/cli-interface.md).
 
-`[profile]` defaults to `default`. The command names (`connect`, `create`, `edit`, `password`, `show`, `copy`, `rename`, `list`, `status`, `doctor`, `cleanup`, `remove`, `set`, `unset`, `help`) can't be used as profile names.
+`[profile]` defaults to `default`. The command names (`connect`, `up`, `down`, `logs`, `create`, `edit`, `password`, `show`, `copy`, `rename`, `list`, `status`, `doctor`, `cleanup`, `remove`, `set`, `unset`, `help`) can't be used as profile names.
 
 ## Profile format
 
@@ -234,6 +239,22 @@ For each connected profile (or only the one you name) it shows the tunnel interf
 - Dates are ISO 8601 in UTC. Keys may be added in later versions without changing `schemaVersion`; it changes only if existing keys change meaning or go away.
 
 While connected, lapin keeps this information in `~/.config/lapin/.<profile>.state` and deletes the file when it exits. A file left behind by a crash is ignored.
+
+## Background mode
+
+```sh
+lapin up work -d     # connect, then keep running in the background
+lapin logs work -f   # follow its output
+lapin down work      # disconnect (or: lapin down --all)
+```
+
+`lapin up work -d` does everything `lapin work` does until the tunnel is up: it reads the password (or asks for it), sudo asks for your Mac password (or Touch ID), and you see the output. Then it returns, and the connection keeps running without a terminal: you can close it. Reconnects, keepAlive, recovery after sleep, hooks, and notifications work as in the foreground. `lapin status` and `lapin list` show it as connected in the background.
+
+Its output (lapin's and openconnect's) goes to `~/Library/Logs/lapin/<profile>.log`, one timestamped line at a time; past 1 MB the file moves to `<profile>.log.1`. `lapin down work` disconnects it the way Ctrl+C does (routes and `/etc/hosts` entries are removed) and waits until it's done. It works for foreground connections too.
+
+**How it gets root without a terminal.** sudo needs a terminal to ask for a password, and macOS sudo remembers your password per terminal, so a lapin running in the background can't call sudo again when it reconnects. Instead, the sudo that runs in the foreground starts a small root helper (lapin itself) that stays running. The helper can only start and stop the exact openconnect command you approved, and only when the background lapin asks over a socket in `~/.config/lapin/` that only you can use. It exits when the background lapin does, stopping openconnect first. Passwords, the keychain, and hooks never run as root.
+
+Profiles with `"mfa": "prompt"` can't use background mode yet.
 
 ## Several VPNs at once
 

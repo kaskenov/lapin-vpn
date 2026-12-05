@@ -6,6 +6,7 @@ final class ConnectionState {
     private let lock = NSLock()
     private var stopped = false
     private var currentPid: pid_t = 0
+    private var terminateSession: ((Int32) -> Void)?
     private var restartRequested = false
     private var codeEntered = false
     private let wakeUp = DispatchSemaphore(value: 0)
@@ -14,7 +15,20 @@ final class ConnectionState {
 
     var pid: pid_t { lock.withLock { currentPid } }
 
-    func setPid(_ pid: pid_t) { lock.withLock { currentPid = pid } }
+    /// The running openconnect, and how to send it a signal (directly, or through the root helper).
+    func setSession(pid: pid_t, terminate: @escaping (Int32) -> Void) {
+        lock.withLock {
+            currentPid = pid
+            terminateSession = terminate
+        }
+    }
+
+    func endSession() {
+        lock.withLock {
+            currentPid = 0
+            terminateSession = nil
+        }
+    }
 
     /// Ends the openconnect session `pid` so the loop logs in again right away. Does nothing if the
     /// user stopped the connection or that session is already over.
@@ -22,7 +36,7 @@ final class ConnectionState {
         lock.withLock {
             guard !stopped, pid > 0, currentPid == pid else { return false }
             restartRequested = true
-            kill(pid, SIGTERM)
+            terminateSession?(SIGTERM)
             return true
         }
     }
@@ -47,11 +61,11 @@ final class ConnectionState {
 
     /// Marks the connection as finished by the user and interrupts a pending reconnect delay.
     func stop(forwarding signal: Int32? = nil) {
-        let pid = lock.withLock { () -> pid_t in
+        let terminate = lock.withLock { () -> ((Int32) -> Void)? in
             stopped = true
-            return currentPid
+            return terminateSession
         }
-        if let signal, pid > 0 { kill(pid, signal) }
+        if let signal { terminate?(signal) }
         wakeUp.signal()
     }
 
@@ -205,18 +219,72 @@ final class SessionEvents {
     }
 }
 
-func connect(_ profile: Profile, named name: String) throws -> Int32 {
-    let hipReport = profile.resolvedHipReport
-    for path in [profile.resolvedOpenconnectPath, profile.resolvedVpnSlicePath] + [hipReport].compactMap({ $0 }) {
+/// How openconnect is started: with sudo from a terminal, or through the root helper in background mode.
+enum Launcher {
+    case sudo
+    case helper(HelperLink)
+
+    /// Starts openconnect and returns it with a way to send it a signal.
+    func start(_ arguments: [String], password: String, answerPrompt: ((String) -> String?)?) throws -> (OpenconnectProcess, terminate: (Int32) -> Void) {
+        switch self {
+        case .sudo:
+            let process = try startOpenconnect(arguments, password: password, answerPrompt: answerPrompt)
+            return (process, { kill(process.pid, $0) })
+        case .helper(let link):
+            let process = try startOpenconnect(password: password, answerPrompt: answerPrompt) { standardInput, standardError in
+                let pid = try link.start(standardInput: standardInput, output: standardError ?? STDERR_FILENO)
+                return (pid, link.waitForExit)
+            }
+            // The helper sends SIGTERM whatever the signal: openconnect logs out and tears down either way.
+            return (process, { _ in link.stop() })
+        }
+    }
+}
+
+func checkExecutables(_ profile: Profile) throws {
+    for path in [profile.resolvedOpenconnectPath, profile.resolvedVpnSlicePath] + [profile.resolvedHipReport].compactMap({ $0 }) {
         guard FileManager.default.isExecutableFile(atPath: path) else {
             throw LapinError("Not executable: \(path)")
         }
     }
+}
 
-    if profile.promptsForCode {
-        try requireInteractive(for: "otp", "'\(name)' has mfa: \"prompt\", which needs a terminal to ask for the one-time code.")
+/// The password for the first login: from passwordCommand, the keychain, or typed (`typed` is
+/// true then, so lapin can offer to save it once it worked).
+func initialPassword(for profile: Profile, named name: String) throws -> (password: String, typed: Bool) {
+    if let command = profile.passwordCommand {
+        return (try runPasswordCommand(command), false)
     }
+    if let saved = try readPassword(for: profile) {
+        return (saved, false)
+    }
+    try requireInteractive(for: "password", "No saved password for '\(name)'. Run 'lapin password \(name)' first.")
+    let password = try promptSecret("VPN password for \(profile.username)@\(profile.host) (not saved): ")
+    guard !password.isEmpty else { throw LapinError("Empty password, not connecting.") }
+    return (password, true)
+}
 
+/// The password for each login: the first one as given; later ones from passwordCommand again (so a
+/// rotated password is picked up on reconnect), or the same one.
+func passwordSource(for profile: Profile, first: String) -> () throws -> String {
+    var isFirst = true
+    return {
+        defer { isFirst = false }
+        guard !isFirst, let command = profile.passwordCommand else { return first }
+        return try runPasswordCommand(command)
+    }
+}
+
+/// Takes the profile's lock, warns about conflicts, and keeps the state and events files for the
+/// duration of `body`, which returns lapin's exit code. `onTunnelUp` is called with the interface
+/// each time a session's tunnel comes up.
+func withConnectionSession(
+    _ profile: Profile,
+    named name: String,
+    background: Bool = false,
+    onTunnelUp: ((String) -> Void)? = nil,
+    _ body: (SessionRecorder, SessionEvents) throws -> Int32
+) throws -> Int32 {
     // Held until lapin exits; the descriptor is intentionally never closed.
     _ = try acquireConnectionLock(named: name)
     for message in conflicts(with: profile, named: name) {
@@ -227,50 +295,40 @@ func connect(_ profile: Profile, named name: String) throws -> Int32 {
         fputs("lapin: pinging \(keepAlive.host) every \(keepAlive.intervalMinutes) min to keep the session from going idle.\n", stderr)
     }
 
-    let recorder = SessionRecorder(name: name, profile: profile)
+    let recorder = SessionRecorder(name: name, profile: profile, background: background)
     defer { recorder.remove() }
     let events = SessionEvents(name: name, profile: profile)
-    recorder.onTunnelUp = { events.tunnelUp(interface: $0) }
+    recorder.onTunnelUp = { interface in
+        events.tunnelUp(interface: interface)
+        onTunnelUp?(interface)
+    }
     var exitCode = ExitCode.failure
     defer { events.finished(exitCode: exitCode) }
-
-    // Get the password as the current user before escalating to root.
-    if let command = profile.passwordCommand {
-        // Run again before every login, so a rotated password is picked up on reconnect.
-        let first = try runPasswordCommand(command)
-        var isFirst = true
-        let result = try runConnection(profile, named: name, hipReport: hipReport, recorder: recorder, events: events) {
-            if isFirst {
-                isFirst = false
-                return first
-            }
-            return try runPasswordCommand(command)
-        }
-        exitCode = result.exitCode
-        return exitCode
-    }
-
-    // Without a saved password, ask for one and keep it in memory for this run's reconnects.
-    let savedPassword = try readPassword(for: profile)
-    let password: String
-    if let savedPassword {
-        password = savedPassword
-    } else {
-        try requireInteractive(for: "password", "No saved password for '\(name)'. Run 'lapin password \(name)' first.")
-        password = try promptSecret("VPN password for \(profile.username)@\(profile.host) (not saved): ")
-        guard !password.isEmpty else { throw LapinError("Empty password, not connecting.") }
-    }
-
-    let result = try runConnection(profile, named: name, hipReport: hipReport, recorder: recorder, events: events) { password }
-    exitCode = result.exitCode
-    if savedPassword == nil, result.hasConnected, keychainItem(for: profile) != nil {
-        offerToSave(password, for: profile, named: name)
-    }
+    exitCode = try body(recorder, events)
     return exitCode
 }
 
+func connect(_ profile: Profile, named name: String) throws -> Int32 {
+    try checkExecutables(profile)
+    if profile.promptsForCode {
+        try requireInteractive(for: "otp", "'\(name)' has mfa: \"prompt\", which needs a terminal to ask for the one-time code.")
+    }
+    return try withConnectionSession(profile, named: name) { recorder, events in
+        // Get the password as the current user before escalating to root.
+        let (password, typed) = try initialPassword(for: profile, named: name)
+        let result = try runConnection(
+            profile, named: name, launcher: .sudo, recorder: recorder, events: events,
+            password: passwordSource(for: profile, first: password)
+        )
+        if typed, result.hasConnected, keychainItem(for: profile) != nil {
+            offerToSave(password, for: profile, named: name)
+        }
+        return result.exitCode
+    }
+}
+
 /// Once a typed password has worked, asks whether to keep it in the keychain.
-private func offerToSave(_ password: String, for profile: Profile, named name: String) {
+func offerToSave(_ password: String, for profile: Profile, named name: String) {
     guard isInteractive else { return }
     // The connection is over, so Ctrl+C may end lapin again instead of being swallowed.
     signal(SIGINT, SIG_DFL)
@@ -287,16 +345,16 @@ private func offerToSave(_ password: String, for profile: Profile, named name: S
 
 /// Runs openconnect until the user stops it or reconnecting gives up. `hasConnected` is true
 /// once any session lasted long enough to count as working. `password` is called before each login.
-private func runConnection(
+func runConnection(
     _ profile: Profile,
     named name: String,
-    hipReport: String?,
+    launcher: Launcher,
     recorder: SessionRecorder,
     events: SessionEvents,
     password: () throws -> String
 ) throws -> (exitCode: Int32, hasConnected: Bool) {
 
-    let arguments = openconnectArguments(for: profile, hipReport: hipReport, user: NSUserName())
+    let arguments = openconnectArguments(for: profile, hipReport: profile.resolvedHipReport, user: NSUserName())
 
     // Ctrl+C reaches the whole foreground process group, so sudo/openconnect get it directly.
     // lapin installs no-op handlers (reset to default in the child) so it stays alive
@@ -309,14 +367,16 @@ private func runConnection(
     let intSource = DispatchSource.makeSignalSource(signal: SIGINT, queue: .global())
     intSource.setEventHandler { state.stop() }
     intSource.resume()
-    // A SIGTERM sent only to lapin (not the whole group) is forwarded; sudo relays it to openconnect.
+    // A SIGTERM sent only to lapin (not the whole group, e.g. by `lapin down`) is forwarded; sudo
+    // or the root helper passes it on to openconnect.
     let termSource = DispatchSource.makeSignalSource(signal: SIGTERM, queue: .global())
     termSource.setEventHandler { state.stop(forwarding: SIGTERM) }
     termSource.resume()
 
     // Keep sudo's timestamp fresh so a reconnect hours later doesn't wait for the Mac password.
+    // The root helper of background mode doesn't need sudo again.
     let sudoKeepAlive = DispatchSource.makeTimerSource(queue: .global())
-    if profile.resolvedReconnect {
+    if profile.resolvedReconnect, case .sudo = launcher {
         sudoKeepAlive.schedule(deadline: .now() + 60, repeating: 60)
         sudoKeepAlive.setEventHandler {
             if let pid = try? spawn("/usr/bin/sudo", ["-n", "-v"], quiet: true) { _ = waitForExit(pid) }
@@ -377,10 +437,15 @@ private func runConnection(
         events.sessionStarting()
         let status: Int32
         do {
-            let process = try startOpenconnect(arguments, password: password(), answerPrompt: answerPrompt)
-            state.setPid(process.pid)
+            let (process, terminate) = try launcher.start(arguments, password: password(), answerPrompt: answerPrompt)
+            state.setSession(pid: process.pid, terminate: terminate)
             status = process.waitForExit()
-            state.setPid(0)
+            state.endSession()
+        } catch let error as HelperGone {
+            fputs("lapin: \(error); run 'lapin up \(name) -d' again to reconnect.\n", stderr)
+            events.sessionEnded()
+            events.gaveUp(after: failedAttempts)
+            return (ExitCode.failure, hasConnected)
         } catch where hasConnected {
             // Reconnecting: a failing passwordCommand counts as a failed attempt, not the end.
             fputs("lapin: \(error)\n", stderr)

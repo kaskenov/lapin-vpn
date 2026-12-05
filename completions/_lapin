@@ -3,6 +3,9 @@
 local -a commands profiles
 commands=(
   'connect:connect to a profile'
+  'up:connect; -d keeps it running in the background'
+  'down:disconnect a profile'
+  'logs:show a background connection'\''s log'
   'create:create a profile from the template'
   'edit:open a profile in the editor'
   'password:save the VPN password in the keychain'
@@ -51,9 +54,15 @@ if (( CURRENT >= 3 )); then
         compadd -- host username keychainService keychainAccount routes hosts protocol openconnectPath vpnSlicePath hipReport reconnect reconnectOnNetworkChange mfa openconnectArguments keepAlive.host keepAlive.intervalMinutes passwordCommand onConnect onDisconnect notifications certificate certificateKey
       fi
       ;;
-    connect|show|remove)
+    connect|up|show|remove|down|logs)
       if [[ $PREFIX == -* ]]; then
-        [[ $words[2] == remove ]] && compadd -- -y || compadd -- --json
+        case $words[2] in
+          remove) compadd -- -y ;;
+          down) compadd -- --all ;;
+          logs) compadd -- -f ;;
+          show) compadd -- --json ;;
+          *) compadd -- -d --json ;;
+        esac
       else
         _wanted profiles expl 'profile' compadd -a profiles
       fi

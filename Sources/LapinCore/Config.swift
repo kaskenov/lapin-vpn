@@ -83,7 +83,8 @@ public let configDirectory = FileManager.default.homeDirectoryForCurrentUser
 /// Subcommand names; reserved so `lapin <profile>` can never be mistaken for a command.
 public let commandNames: Set<String> = [
     "connect", "create", "edit", "password", "list", "remove", "doctor", "help",
-    "show", "copy", "rename", "status", "cleanup", "set", "unset",
+    "show", "copy", "rename", "status", "cleanup", "set", "unset", "up", "down", "logs",
+    "__daemon", "__helper", "__helper-run",
 ]
 
 /// Where Homebrew lives, and how lapin found out.

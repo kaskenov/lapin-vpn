@@ -94,7 +94,7 @@ public func doctorProfileReport(named name: String) -> DoctorProfileReport {
         }
         let connected = isConnected(named: name)
         if connected {
-            note(.warn("connected in another terminal"))
+            note(.warn(readSessionState(named: name)?.background == true ? "connected in the background" : "connected in another terminal"))
         }
         return DoctorProfileReport(
             name: name,

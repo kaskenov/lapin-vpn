@@ -36,7 +36,7 @@ struct ReportEncodingTests {
         var entry = ProfileListEntry(name: "broken", connected: false)
         entry.error = "Invalid config"
         let encoded = try object(entry)
-        #expect(Set(encoded.keys) == ["name", "host", "username", "password", "connected", "error"])
+        #expect(Set(encoded.keys) == ["name", "host", "username", "password", "connected", "background", "error"])
         #expect(encoded["host"] is NSNull)
         #expect(encoded["password"] is NSNull)
         #expect(encoded["error"] as? String == "Invalid config")

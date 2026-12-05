@@ -29,6 +29,8 @@ public struct ProfileListEntry: Encodable {
     public var username: String?
     public var password: PasswordSource?
     public let connected: Bool
+    /// Connected with `lapin up -d`.
+    public var background = false
     /// Set when the profile couldn't be loaded; host, username, and password are null then.
     public var error: String?
 
@@ -37,7 +39,7 @@ public struct ProfileListEntry: Encodable {
         self.connected = connected
     }
 
-    private enum CodingKeys: String, CodingKey { case name, host, username, password, connected, error }
+    private enum CodingKeys: String, CodingKey { case name, host, username, password, connected, background, error }
 
     public func encode(to encoder: Encoder) throws {
         var container = encoder.container(keyedBy: CodingKeys.self)
@@ -46,12 +48,14 @@ public struct ProfileListEntry: Encodable {
         try container.encode(username, forKey: .username)
         try container.encode(password, forKey: .password)
         try container.encode(connected, forKey: .connected)
+        try container.encode(background, forKey: .background)
         try container.encode(error, forKey: .error)
     }
 }
 
 public func profileListEntry(named name: String) -> ProfileListEntry {
     var entry = ProfileListEntry(name: name, connected: isConnected(named: name))
+    entry.background = entry.connected && readSessionState(named: name)?.background == true
     do {
         let profile = try loadProfile(named: name)
         entry.host = profile.host

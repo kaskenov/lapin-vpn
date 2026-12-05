@@ -71,7 +71,7 @@ private func printStatus(_ status: ProfileStatus) {
         print("\(status.name)  not connected")
         return
     }
-    var header = "\(status.name)  ● connected"
+    var header = "\(status.name)  ● connected" + (status.background == true ? " in the background" : "")
     if let startedAt = status.startedAt {
         header += " since \(clockTime(startedAt)) (\(duration(since: startedAt)))"
     }
