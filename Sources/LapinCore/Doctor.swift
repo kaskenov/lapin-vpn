@@ -32,6 +32,7 @@ public struct DoctorProfileReport {
     public let gateway: String
     public let configOK: Bool
     public let passwordSaved: Bool
+    public let passwordFromCommand: Bool
     public let connected: Bool
     public let notes: [String]
     public let findings: [DoctorLine]
@@ -71,9 +72,11 @@ public func doctorProfileReport(named name: String) -> DoctorProfileReport {
            mode & 0o077 != 0 {
             note(.warn("private key \(keyFile) is readable by other users; run 'chmod 600 \(keyFile)'"))
         }
-        let passwordSaved = hasPassword(for: profile)
-        if !passwordSaved {
-            note(.fail("no keychain password; run 'lapin password \(name)'"))
+        // passwordCommand isn't run here: it may prompt, unlock a vault, or be slow.
+        let passwordFromCommand = profile.passwordCommand != nil
+        let passwordSaved = !passwordFromCommand && hasPassword(for: profile)
+        if !passwordFromCommand, !passwordSaved {
+            note(.warn("no keychain password; 'lapin \(name)' will ask for it, or run 'lapin password \(name)'"))
         }
         let connected = isConnected(named: name)
         if connected {
@@ -84,6 +87,7 @@ public func doctorProfileReport(named name: String) -> DoctorProfileReport {
             gateway: gateway,
             configOK: true,
             passwordSaved: passwordSaved,
+            passwordFromCommand: passwordFromCommand,
             connected: connected,
             notes: notes,
             findings: findings
@@ -95,6 +99,7 @@ public func doctorProfileReport(named name: String) -> DoctorProfileReport {
             gateway: "—",
             configOK: false,
             passwordSaved: false,
+            passwordFromCommand: false,
             connected: isConnected(named: name),
             notes: notes,
             findings: findings

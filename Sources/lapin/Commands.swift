@@ -53,6 +53,12 @@ func loadProfilePrintingWarnings(named name: String) throws -> Profile {
 /// Saves the VPN password typed on the terminal, or the first line of stdin with `--stdin`.
 func savePassword(named name: String, fromStandardInput: Bool) throws -> Int32 {
     let profile = try loadProfile(named: name)
+    guard profile.passwordCommand == nil else {
+        throw LapinError("'\(name)' reads its password from passwordCommand; nothing to save.")
+    }
+    guard keychainItem(for: profile) != nil else {
+        throw LapinError("'\(name)' has no keychainService and keychainAccount to save the password under.")
+    }
     let password: String
     if fromStandardInput {
         guard let line = readLine(strippingNewline: true) else {
@@ -79,7 +85,8 @@ func listProfiles() -> Int32 {
         let padded = name.padding(toLength: width, withPad: " ", startingAt: 0)
         do {
             let profile = try loadProfile(named: name)
-            let mark = hasPassword(for: profile) ? "✓" : "✗ no password"
+            let mark = profile.passwordCommand != nil ? "✓ password from command"
+                : hasPassword(for: profile) ? "✓" : "✗ no password"
             let state = isConnected(named: name) ? "  ● connected" : ""
             print("  \(padded)  \(profile.host)  \(mark)\(state)")
         } catch {
@@ -124,12 +131,14 @@ func copyOrRename(from source: String, to target: String, rename: Bool) throws -
         ? try renameProfile(from: source, to: target)
         : try copyProfile(from: source, to: target)
     let verb = rename ? "Renamed" : "Copied"
-    print("\(verb) '\(source)' to '\(target)' (keychainService \(defaultKeychainService(named: target))).")
+    print("\(verb) '\(source)' to '\(target)'\(result == .usesCommand ? "" : " (keychainService \(defaultKeychainService(named: target)))").")
     switch result {
     case .copied:
         print(rename ? "Moved the saved password to the new keychain item." : "Copied the saved password to the new keychain item.")
     case .noneSaved:
         print("'\(source)' had no saved password. Save one with 'lapin password \(target)'.")
+    case .usesCommand:
+        print("Both profiles read the password from passwordCommand.")
     }
     return 0
 }

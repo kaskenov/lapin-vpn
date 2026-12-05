@@ -62,6 +62,16 @@ op read op://Work/VPN/password | lapin password work --stdin
 
 You can also skip this step. When no password is saved, `lapin work` asks for it, uses it for this run only (including reconnects), and once the connection has worked, offers to save it in the keychain.
 
+### Password from a command
+
+If your VPN password lives in 1Password, Bitwarden, `pass`, or similar, let lapin fetch it each time instead of copying it into the keychain:
+
+```json
+"passwordCommand": "op read op://Work/VPN/password"
+```
+
+lapin runs the command with `/bin/sh -c` as you, never as root, before each login, including reconnects, so a rotated password is picked up. The first line it prints is the password; the keychain isn't read, and `keychainService`/`keychainAccount` can be left out. The command's stdin and stderr stay on the terminal, so it can ask you to unlock the vault. If it fails or prints nothing, lapin stops with an error (during a reconnect, it counts as a failed attempt and tries again). `lapin list` and `lapin doctor` show "password from command" without running it, and `lapin password` refuses to save a password for such a profile.
+
 ### Connect
 
 ```sh
@@ -115,8 +125,9 @@ If the profile has no saved VPN password, lapin asks for it first (hidden input)
 | `$schema` | no | URL of the [profile JSON Schema](schema/profile.schema.json). `lapin create` adds it, so editors such as VS Code, Cursor, and Zed complete the keys, show their descriptions, and flag typos. lapin itself ignores it |
 | `host` | yes | VPN gateway address |
 | `username` | yes | VPN login |
-| `keychainService` | yes | Keychain item service name. Keep it unique per profile (the template uses `lapin.<profile>`) |
-| `keychainAccount` | yes | Keychain item account name, usually your username |
+| `keychainService` | yes, unless `passwordCommand` is set | Keychain item service name. Keep it unique per profile (the template uses `lapin.<profile>`) |
+| `keychainAccount` | yes, unless `passwordCommand` is set | Keychain item account name, usually your username |
+| `passwordCommand` | no | Read the VPN password from a command instead of the keychain, e.g. `"op read op://Work/VPN/password"`. See [password from a command](#password-from-a-command) |
 | `routes` | yes | Subnets to send through the VPN: IPv4/IPv6 CIDR like `10.20.0.0/16`, or a single IP. Checked when the profile is loaded |
 | `hosts` | yes | Hostnames to resolve with the VPN's DNS. Each one is added to `/etc/hosts` and routed through the VPN. Can be `[]` |
 | `protocol` | no | `openconnect` protocol: `gp` (GlobalProtect, default), `anyconnect`, `nc`, `pulse`, `fortinet`, `f5`, `array` |

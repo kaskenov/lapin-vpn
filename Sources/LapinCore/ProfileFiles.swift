@@ -1,7 +1,8 @@
 import Foundation
 
 /// The profile with every default filled in: what lapin will actually use when connecting.
-/// `hipReport` and `keepAlive` are `null` when they're off. The password is never part of it.
+/// `hipReport`, `keepAlive`, and other optional keys are `null` when they're off or unset.
+/// The password is never part of it.
 public struct ResolvedProfile: Encodable {
     public let profile: Profile
 
@@ -10,7 +11,7 @@ public struct ResolvedProfile: Encodable {
     private enum Keys: String, CodingKey {
         case host, username, keychainService, keychainAccount, routes, hosts
         case `protocol`, openconnectPath, vpnSlicePath, hipReport, reconnect, openconnectArguments, keepAlive
-        case certificate, certificateKey
+        case certificate, certificateKey, passwordCommand
     }
 
     private struct KeepAlive: Encodable {
@@ -32,6 +33,7 @@ public struct ResolvedProfile: Encodable {
         try container.encode(profile.resolvedHipReport, forKey: .hipReport)
         try container.encode(profile.resolvedReconnect, forKey: .reconnect)
         try container.encode(profile.openconnectArguments ?? [], forKey: .openconnectArguments)
+        try container.encode(profile.passwordCommand, forKey: .passwordCommand)
         try container.encode(profile.resolvedCertificate, forKey: .certificate)
         try container.encode(profile.resolvedCertificateKey, forKey: .certificateKey)
         try container.encode(profile.resolvedKeepAlive.map { KeepAlive(host: $0.host, intervalMinutes: $0.intervalMinutes) }, forKey: .keepAlive)
@@ -78,6 +80,8 @@ private func keychainService(in text: String) -> String? {
 public enum PasswordCopyResult {
     case copied
     case noneSaved
+    /// The profile reads its password from `passwordCommand`, so there was nothing to copy.
+    case usesCommand
 }
 
 /// Copies profile `source` to `target` with `keychainService` set to `lapin.<target>`, and copies
@@ -92,10 +96,14 @@ public func copyProfile(from source: String, to target: String) throws -> Passwo
     }
 
     let text = try String(contentsOf: sourceURL, encoding: .utf8)
-    let rewritten = try settingKeychainService(defaultKeychainService(named: target), in: text)
+    // A passwordCommand profile without keychain keys is copied as it is.
+    let rewritten = sourceProfile.keychainService == nil
+        ? text
+        : try settingKeychainService(defaultKeychainService(named: target), in: text)
     let targetProfile = try JSONDecoder().decode(Profile.self, from: Data(rewritten.utf8))
 
     try Data(rewritten.utf8).write(to: targetURL, options: .withoutOverwriting)
+    if sourceProfile.passwordCommand != nil { return .usesCommand }
     do {
         guard let password = try readPassword(for: sourceProfile) else { return .noneSaved }
         try storePassword(password, for: targetProfile)

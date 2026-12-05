@@ -4,8 +4,9 @@ import Foundation
 public struct Profile: Decodable {
     public let host: String
     public let username: String
-    public let keychainAccount: String
-    public let keychainService: String
+    /// Keychain item for the password; optional when `passwordCommand` is set.
+    public let keychainAccount: String?
+    public let keychainService: String?
     /// Subnets (CIDR) routed through the VPN.
     public let routes: [String]
     /// Exact hostnames resolved via the VPN's DNS at connect time, added to /etc/hosts and routed.
@@ -23,6 +24,8 @@ public struct Profile: Decodable {
     public let openconnectArguments: [String]?
     /// Periodic ping through the tunnel so the gateway's idle timeout doesn't end the session.
     public let keepAlive: KeepAlive?
+    /// Shell command whose first line of output is the VPN password, instead of the keychain.
+    public let passwordCommand: String?
     /// Client certificate (PEM or PKCS#12), passed as `--certificate`.
     public let certificate: String?
     /// Private key for `certificate` when it's in a separate file, passed as `--sslkey`.
@@ -40,7 +43,7 @@ public struct Profile: Decodable {
     public enum CodingKeys: String, CodingKey, CaseIterable {
         case host, username, keychainAccount, keychainService, routes, hosts
         case `protocol`, openconnectPath, vpnSlicePath, hipReport, reconnect, openconnectArguments, keepAlive
-        case certificate, certificateKey
+        case certificate, certificateKey, passwordCommand
     }
 
     public var resolvedProtocol: String { `protocol` ?? "gp" }
@@ -109,6 +112,15 @@ public func loadProfileWithWarnings(named name: String) throws -> (profile: Prof
         profile = try JSONDecoder().decode(Profile.self, from: data)
     } catch let error as DecodingError {
         throw LapinError("Invalid config \(url.path): \(describe(error))")
+    }
+    if let command = profile.passwordCommand {
+        guard !command.trimmingCharacters(in: .whitespaces).isEmpty else {
+            throw LapinError("Invalid config \(url.path): passwordCommand is empty.")
+        }
+    } else {
+        for (key, value) in [("keychainService", profile.keychainService), ("keychainAccount", profile.keychainAccount)] where value == nil {
+            throw LapinError("Invalid config \(url.path): missing key '\(key)' (needed unless passwordCommand is set).")
+        }
     }
     if let route = profile.routes.first(where: { Network($0) == nil }) {
         throw LapinError("Invalid config \(url.path): route '\(route)' is not a subnet like 10.20.0.0/16 (put hostnames in 'hosts').")

@@ -10,8 +10,18 @@ public func shellQuote(_ value: String) -> String {
 /// Foundation's `Process` puts each child in a new process group. In a terminal that group is in
 /// the background, so the kernel stops nano and sudo (SIGTTOU/SIGTTIN) as soon as they use the
 /// terminal, and Ctrl+C never reaches them. posix_spawn without POSIX_SPAWN_SETPGROUP avoids that.
-/// `quiet` sends stdout/stderr to /dev/null instead, for background helpers.
-public func spawn(_ path: String, _ arguments: [String], standardInput: Int32? = nil, quiet: Bool = false) throws -> pid_t {
+/// `quiet` sends stdout/stderr to /dev/null instead, for background helpers. `standardInput`,
+/// `standardOutput`, and `standardError` replace single streams with the given descriptors, and
+/// `environment` adds variables to lapin's own.
+public func spawn(
+    _ path: String,
+    _ arguments: [String],
+    standardInput: Int32? = nil,
+    standardOutput: Int32? = nil,
+    standardError: Int32? = nil,
+    quiet: Bool = false,
+    environment: [String: String] = [:]
+) throws -> pid_t {
     var fileActions: posix_spawn_file_actions_t?
     posix_spawn_file_actions_init(&fileActions)
     defer { posix_spawn_file_actions_destroy(&fileActions) }
@@ -20,12 +30,14 @@ public func spawn(_ path: String, _ arguments: [String], standardInput: Int32? =
     } else {
         posix_spawn_file_actions_addinherit_np(&fileActions, STDIN_FILENO)
     }
-    if quiet {
-        posix_spawn_file_actions_addopen(&fileActions, STDOUT_FILENO, "/dev/null", O_WRONLY, 0)
-        posix_spawn_file_actions_addopen(&fileActions, STDERR_FILENO, "/dev/null", O_WRONLY, 0)
-    } else {
-        posix_spawn_file_actions_addinherit_np(&fileActions, STDOUT_FILENO)
-        posix_spawn_file_actions_addinherit_np(&fileActions, STDERR_FILENO)
+    for (descriptor, replacement) in [(STDOUT_FILENO, standardOutput), (STDERR_FILENO, standardError)] {
+        if let replacement {
+            posix_spawn_file_actions_adddup2(&fileActions, replacement, descriptor)
+        } else if quiet {
+            posix_spawn_file_actions_addopen(&fileActions, descriptor, "/dev/null", O_WRONLY, 0)
+        } else {
+            posix_spawn_file_actions_addinherit_np(&fileActions, descriptor)
+        }
     }
 
     // Close every other descriptor in the child, and give it default SIGINT/SIGTERM handling.
@@ -41,9 +53,13 @@ public func spawn(_ path: String, _ arguments: [String], standardInput: Int32? =
 
     let argv = ([path] + arguments).map { strdup($0) } + [nil]
     defer { argv.forEach { free($0) } }
+    var variables = ProcessInfo.processInfo.environment
+    variables.merge(environment) { _, new in new }
+    let envp = variables.map { strdup("\($0.key)=\($0.value)") } + [nil]
+    defer { envp.forEach { free($0) } }
 
     var pid: pid_t = 0
-    let result = posix_spawn(&pid, path, &fileActions, &attributes, argv, environ)
+    let result = posix_spawn(&pid, path, &fileActions, &attributes, argv, envp)
     guard result == 0 else {
         throw LapinError("Could not start \(path): \(String(cString: strerror(result)))")
     }

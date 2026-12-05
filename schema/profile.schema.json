@@ -4,7 +4,11 @@
   "title": "lapin profile",
   "description": "A lapin VPN profile: ~/.config/lapin/<profile>.json. See https://github.com/kaskenov/lapin-vpn#profile-format",
   "type": "object",
-  "required": ["host", "username", "keychainService", "keychainAccount", "routes", "hosts"],
+  "required": ["host", "username", "routes", "hosts"],
+  "anyOf": [
+    { "required": ["keychainService", "keychainAccount"] },
+    { "required": ["passwordCommand"] }
+  ],
   "additionalProperties": false,
   "properties": {
     "$schema": {
@@ -23,13 +27,13 @@
       "minLength": 1
     },
     "keychainService": {
-      "description": "Keychain item service name. Keep it unique per profile; the template uses lapin.<profile>.",
+      "description": "Keychain item service name. Keep it unique per profile; the template uses lapin.<profile>. Optional when passwordCommand is set.",
       "type": "string",
       "minLength": 1,
       "examples": ["lapin.work"]
     },
     "keychainAccount": {
-      "description": "Keychain item account name, usually your username.",
+      "description": "Keychain item account name, usually your username. Optional when passwordCommand is set.",
       "type": "string",
       "minLength": 1
     },
@@ -75,6 +79,12 @@
       "items": { "type": "string" },
       "default": [],
       "examples": [["--reconnect-timeout=600"]]
+    },
+    "passwordCommand": {
+      "description": "Shell command that prints the VPN password, e.g. 'op read op://Work/VPN/password'. Run with /bin/sh -c as you (not root) before every login; the first line of its output is the password. The keychain isn't used.",
+      "type": "string",
+      "minLength": 1,
+      "examples": ["op read op://Work/VPN/password", "pass show work/vpn"]
     },
     "certificate": {
       "description": "Client certificate file (PEM or PKCS#12), passed to openconnect as --certificate. ~ is expanded. Keep it chmod 600; the key must not be passphrase-protected.",

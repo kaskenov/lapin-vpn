@@ -47,7 +47,24 @@ func connect(_ profile: Profile, named name: String) throws -> Int32 {
         fputs("lapin: pinging \(keepAlive.host) every \(keepAlive.intervalMinutes) min to keep the session from going idle.\n", stderr)
     }
 
-    // Read the keychain as the current user before escalating to root.
+    let recorder = SessionRecorder(name: name, profile: profile)
+    defer { recorder.remove() }
+
+    // Get the password as the current user before escalating to root.
+    if let command = profile.passwordCommand {
+        // Run again before every login, so a rotated password is picked up on reconnect.
+        let first = try runPasswordCommand(command)
+        var isFirst = true
+        let result = try runConnection(profile, hipReport: hipReport, recorder: recorder) {
+            if isFirst {
+                isFirst = false
+                return first
+            }
+            return try runPasswordCommand(command)
+        }
+        return result.exitCode
+    }
+
     // Without a saved password, ask for one and keep it in memory for this run's reconnects.
     let savedPassword = try readPassword(for: profile)
     let password: String
@@ -61,10 +78,8 @@ func connect(_ profile: Profile, named name: String) throws -> Int32 {
         guard !password.isEmpty else { throw LapinError("Empty password, not connecting.") }
     }
 
-    let recorder = SessionRecorder(name: name, profile: profile)
-    defer { recorder.remove() }
-    let result = try runConnection(profile, password: password, hipReport: hipReport, recorder: recorder)
-    if savedPassword == nil, result.hasConnected {
+    let result = try runConnection(profile, hipReport: hipReport, recorder: recorder) { password }
+    if savedPassword == nil, result.hasConnected, keychainItem(for: profile) != nil {
         offerToSave(password, for: profile, named: name)
     }
     return result.exitCode
@@ -86,8 +101,13 @@ private func offerToSave(_ password: String, for profile: Profile, named name: S
 }
 
 /// Runs openconnect until the user stops it or reconnecting gives up. `hasConnected` is true
-/// once any session lasted long enough to count as working.
-private func runConnection(_ profile: Profile, password: String, hipReport: String?, recorder: SessionRecorder) throws -> (exitCode: Int32, hasConnected: Bool) {
+/// once any session lasted long enough to count as working. `password` is called before each login.
+private func runConnection(
+    _ profile: Profile,
+    hipReport: String?,
+    recorder: SessionRecorder,
+    password: () throws -> String
+) throws -> (exitCode: Int32, hasConnected: Bool) {
 
     let arguments = openconnectArguments(for: profile, hipReport: hipReport, user: NSUserName())
 
@@ -142,10 +162,17 @@ private func runConnection(_ profile: Profile, password: String, hipReport: Stri
     while true {
         let startedAt = Date()
         recorder.sessionStarting()
-        let pid = try startOpenconnect(arguments, password: password)
-        state.setPid(pid)
-        let status = waitForExit(pid)
-        state.setPid(0)
+        let status: Int32
+        do {
+            let pid = try startOpenconnect(arguments, password: password())
+            state.setPid(pid)
+            status = waitForExit(pid)
+            state.setPid(0)
+        } catch where hasConnected {
+            // Reconnecting: a failing passwordCommand counts as a failed attempt, not the end.
+            fputs("lapin: \(error)\n", stderr)
+            status = 1
+        }
 
         // A session that ended within a minute most likely never worked (wrong password, bad host),
         // so the first attempt isn't retried and repeated quick failures eventually give up.

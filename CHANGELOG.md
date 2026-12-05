@@ -9,7 +9,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- `passwordCommand` profile key: read the VPN password from a command (`op read …`, `pass show …`) run as you before each login, including reconnects. `keychainService` and `keychainAccount` are optional when it's set. `lapin list` and `lapin doctor` show "password from command" without running it.
 - `certificate` and `certificateKey` profile keys for gateways that require a client certificate, passed to openconnect as `--certificate` and `--sslkey`. lapin checks that the files are readable when loading the profile, and `lapin doctor` warns if the private key is readable by other users.
+
+### Changed
+
+- `lapin doctor` reports a missing keychain password as a warning instead of a problem, since `lapin <profile>` asks for it.
 
 ## [0.5.0] - 2026-12-05
 

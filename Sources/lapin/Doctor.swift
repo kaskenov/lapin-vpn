@@ -14,7 +14,9 @@ extension DoctorLine {
 func printDoctorProfileTable(_ reports: [DoctorProfileReport]) {
     let headers = ["Profile", "Gateway", "Config", "Password", "Status", "Notes"]
     var rows: [[String]] = reports.map { report in
-        let password = report.configOK && report.passwordSaved ? "yes" : (report.configOK ? "no" : "—")
+        let password = !report.configOK ? "—"
+            : report.passwordFromCommand ? "command"
+            : report.passwordSaved ? "yes" : "no"
         let status = report.connected ? "connected" : "—"
         let notes = report.notes.isEmpty ? "—" : report.notes.joined(separator: "; ")
         return [

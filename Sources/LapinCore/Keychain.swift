@@ -1,18 +1,20 @@
 import Foundation
 import Security
 
-/// Identifies the profile's generic-password item in the login keychain.
-public func keychainItem(for profile: Profile) -> [String: Any] {
-    [
+/// Identifies the profile's generic-password item in the login keychain; nil for a profile
+/// without keychain keys (it uses `passwordCommand`).
+public func keychainItem(for profile: Profile) -> [String: Any]? {
+    guard let service = profile.keychainService, let account = profile.keychainAccount else { return nil }
+    return [
         kSecClass as String: kSecClassGenericPassword,
-        kSecAttrService as String: profile.keychainService,
-        kSecAttrAccount as String: profile.keychainAccount,
+        kSecAttrService as String: service,
+        kSecAttrAccount as String: account,
     ]
 }
 
 /// The saved password, or nil when the keychain has no item for the profile.
 public func readPassword(for profile: Profile) throws -> String? {
-    var query = keychainItem(for: profile)
+    guard var query = keychainItem(for: profile) else { return nil }
     query[kSecReturnData as String] = true
     query[kSecMatchLimit as String] = kSecMatchLimitOne
     var result: CFTypeRef?
@@ -28,7 +30,9 @@ public func readPassword(for profile: Profile) throws -> String? {
 }
 
 public func storePassword(_ password: String, for profile: Profile) throws {
-    let match = keychainItem(for: profile)
+    guard let match = keychainItem(for: profile) else {
+        throw LapinError("The profile has no keychainService and keychainAccount to save the password under.")
+    }
     let data = Data(password.utf8)
 
     // Update in place if the item already exists, otherwise add it.
@@ -46,11 +50,13 @@ public func storePassword(_ password: String, for profile: Profile) throws {
 
 /// Checks for the item without reading its data, so it never triggers a keychain access prompt.
 public func hasPassword(for profile: Profile) -> Bool {
-    SecItemCopyMatching(keychainItem(for: profile) as CFDictionary, nil) == errSecSuccess
+    guard let item = keychainItem(for: profile) else { return false }
+    return SecItemCopyMatching(item as CFDictionary, nil) == errSecSuccess
 }
 
 public func deletePassword(for profile: Profile) throws {
-    let status = SecItemDelete(keychainItem(for: profile) as CFDictionary)
+    guard let item = keychainItem(for: profile) else { return }
+    let status = SecItemDelete(item as CFDictionary)
     guard status == errSecSuccess || status == errSecItemNotFound else {
         throw LapinError("Keychain delete failed: \(keychainMessage(status))")
     }
