@@ -73,6 +73,10 @@
       "type": "boolean",
       "default": true
     },
+    "mfa": {
+      "description": "\"prompt\": when the server asks for a one-time code after the password, ask for it on the terminal (hidden input) and send it to openconnect. The code is never stored. Reconnects wait for Enter, since each login needs a new code.",
+      "enum": ["prompt"]
+    },
     "reconnectOnNetworkChange": {
       "description": "After wake from sleep or a change of network, give openconnect 15 seconds to resume, pinging keepAlive.host (or the first entry of 'hosts'). If that host doesn't answer, log in again right away instead of waiting for openconnect to give up. Needs reconnect and a host to ping.",
       "type": "boolean",

@@ -9,6 +9,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- One-time codes: with `"mfa": "prompt"`, lapin asks on the terminal for the code the server wants after the password and passes it to openconnect; the code is never stored. Reconnects wait for Enter, and a mistyped code can be tried again.
 - Faster recovery after sleep or a network change: lapin pings a host behind the tunnel (`keepAlive.host` or the first entry of `hosts`) for 15 seconds, and if it doesn't answer, ends the stale session and logs in again right away. Profile key `reconnectOnNetworkChange` (default `true`).
 - `onConnect` and `onDisconnect` hooks: commands run as you (never as root) when the tunnel comes up, after each reconnect, and after it goes down, with `LAPIN_PROFILE`, `LAPIN_INTERFACE`, and `LAPIN_EVENT` set. Failures only warn; hooks are stopped after 30 seconds.
 - macOS notifications when the connection drops and lapin starts reconnecting, when the reconnect succeeds, and when lapin gives up. Profile key `notifications` (default `true`) turns them off.

@@ -138,6 +138,7 @@ If the profile has no saved VPN password, lapin asks for it first (hidden input)
 | `onConnect` | no | Command to run once the tunnel is up, and again after each reconnect, e.g. `"~/bin/work-up.sh"`. See [hooks](#hooks) |
 | `onDisconnect` | no | Command to run after the tunnel goes down, e.g. `"~/bin/work-down.sh"` |
 | `notifications` | no | Default `true`: a macOS notification when the connection drops and lapin starts reconnecting, when the reconnect succeeds, and when lapin gives up. Not on the first connect or on Ctrl+C. They come from Script Editor (`osascript`), so allow its notifications in System Settings ▸ Notifications if none appear |
+| `mfa` | no | `"prompt"`: when the server asks for a one-time code after the password, lapin asks for it on the terminal (hidden) and sends it to openconnect. The code is never stored. Reconnects wait for you to press Enter (with a notification), since each login needs a new code; the sleep/network-change check is off, because openconnect can resume its session without a code |
 | `reconnectOnNetworkChange` | no | Default `true`: after wake from sleep or a change of network, lapin gives openconnect 15 seconds to resume the session, pinging `keepAlive.host` (or the first entry of `hosts`). If it doesn't answer, lapin logs in again right away instead of waiting for openconnect to give up. Needs `reconnect`. Profiles with only `routes` and no `keepAlive.host` are not checked, because a subnet address may not answer pings |
 | `openconnectArguments` | no | Extra `openconnect` options passed as-is, e.g. `["--reconnect-timeout=600"]` to keep resuming a dropped session for 10 minutes before logging in again |
 | `certificate` | no | Client certificate file (PEM or PKCS#12) for gateways that require one, passed to `openconnect` as `--certificate`. `~` is expanded. See [client certificates](#client-certificates) |
@@ -316,7 +317,7 @@ Do not add a `NOPASSWD` sudoers rule for `openconnect`. `openconnect -s` runs an
 | `sudo: unable to initialize PAM: No such file or directory` | `/etc/pam.d/sudo_local` points at a PAM module that is missing (often `pam_reattach`). Run `brew install pam-reattach` and check `ls /opt/homebrew/lib/pam/pam_reattach.so`, or edit `sudo_local` to only use `pam_tid.so`. |
 | `Not executable: …/bin/openconnect` or `…/bin/vpn-slice` | `brew install openconnect vpn-slice`. `lapin doctor` shows which Homebrew prefix lapin uses; set `openconnectPath`/`vpnSlicePath` if the tools live elsewhere. |
 | `Server asked us to submit HIP report`, then `Cookie was rejected by server` | The gateway wants a HIP report. `gp` profiles send one by default; check that `hipReport` isn't `""` and the script exists. |
-| Login fails, or the gateway wants MFA/SAML | `lapin` only supports username/password login (`--passwd-on-stdin`). |
+| Login fails, or the gateway wants MFA/SAML | For a one-time code after the password (TOTP, SMS, RADIUS challenge), set `"mfa": "prompt"`. Browser-based SAML/SSO login and push approvals aren't supported. |
 | An internal host doesn't resolve | Add its full hostname to `hosts`, then reconnect. |
 | `route '…' is not a subnet` | `routes` only takes subnets or IPs. Move hostnames to `hosts`. |
 | `Profile 'x' is already connected in another terminal` | Find that terminal and use it, or press Ctrl+C there first. `lapin list` shows what's connected. |

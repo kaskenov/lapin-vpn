@@ -10,3 +10,17 @@ func promptSecret(_ prompt: String) throws -> String {
     defer { buffer.withUnsafeMutableBytes { _ = memset_s($0.baseAddress, $0.count, 0, $0.count) } }
     return String(cString: buffer)
 }
+
+/// Waits for the user to press Enter; false on Ctrl+C (`state` stopped), end of input, or no terminal.
+func waitForEnter(_ state: ConnectionState) -> Bool {
+    guard isatty(STDIN_FILENO) == 1 else { return false }
+    // Ignore keys pressed before the question.
+    tcflush(STDIN_FILENO, TCIFLUSH)
+    while !state.isStopped {
+        var poller = pollfd(fd: STDIN_FILENO, events: Int16(POLLIN), revents: 0)
+        if poll(&poller, 1, 500) > 0 {
+            return readLine() != nil && !state.isStopped
+        }
+    }
+    return false
+}

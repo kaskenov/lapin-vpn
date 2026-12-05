@@ -20,6 +20,8 @@ public struct Profile: Decodable {
     public let hipReport: String?
     /// Log in again when openconnect gives up on the session (e.g. "Cookie was rejected").
     public let reconnect: Bool?
+    /// `"prompt"`: ask on the terminal for a one-time code when the server wants one after the password.
+    public let mfa: String?
     /// After wake or a network change, log in again if the tunnel doesn't recover by itself.
     public let reconnectOnNetworkChange: Bool?
     /// Passed to openconnect as-is, before the host.
@@ -51,7 +53,7 @@ public struct Profile: Decodable {
         case host, username, keychainAccount, keychainService, routes, hosts
         case `protocol`, openconnectPath, vpnSlicePath, hipReport, reconnect, openconnectArguments, keepAlive
         case certificate, certificateKey, passwordCommand, notifications, onConnect, onDisconnect
-        case reconnectOnNetworkChange
+        case reconnectOnNetworkChange, mfa
     }
 
     public var resolvedProtocol: String { `protocol` ?? "gp" }
@@ -60,6 +62,7 @@ public struct Profile: Decodable {
     public var resolvedReconnect: Bool { reconnect ?? true }
     public var resolvedNotifications: Bool { notifications ?? true }
     public var resolvedReconnectOnNetworkChange: Bool { reconnectOnNetworkChange ?? true }
+    public var promptsForCode: Bool { mfa == "prompt" }
 
     /// A host that only answers through the tunnel, to check it after wake or a network change:
     /// `keepAlive.host`, else the first entry of `hosts`. Route addresses aren't used: a subnet's
@@ -150,6 +153,9 @@ public func loadProfileWithWarnings(named name: String) throws -> (profile: Prof
         if profile.resolvedKeepAlive == nil {
             throw LapinError("Invalid config \(url.path): keepAlive needs a 'host' when the profile has no hosts or routes.")
         }
+    }
+    if let mfa = profile.mfa, mfa != "prompt" {
+        throw LapinError("Invalid config \(url.path): mfa must be \"prompt\" (got \"\(mfa)\").")
     }
     if profile.certificateKey != nil, profile.certificate == nil {
         throw LapinError("Invalid config \(url.path): certificateKey needs certificate.")

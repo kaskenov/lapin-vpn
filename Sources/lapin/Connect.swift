@@ -7,6 +7,7 @@ final class ConnectionState {
     private var stopped = false
     private var currentPid: pid_t = 0
     private var restartRequested = false
+    private var codeEntered = false
     private let wakeUp = DispatchSemaphore(value: 0)
 
     var isStopped: Bool { lock.withLock { stopped } }
@@ -31,6 +32,16 @@ final class ConnectionState {
         lock.withLock {
             defer { restartRequested = false }
             return restartRequested
+        }
+    }
+
+    func noteCodeEntered() { lock.withLock { codeEntered = true } }
+
+    /// Whether a one-time code was sent in the session that just ended; resets the flag.
+    func takeCodeEntered() -> Bool {
+        lock.withLock {
+            defer { codeEntered = false }
+            return codeEntered
         }
     }
 
@@ -141,7 +152,7 @@ final class SessionEvents {
 
     func connectionLost() {
         lock.withLock { recovering = true }
-        notify("Connection lost. Reconnecting…")
+        notify(profile.promptsForCode ? "Connection lost. Press Enter in the terminal to log in again." : "Connection lost. Reconnecting…")
     }
 
     func gaveUp(after attempts: Int) {
@@ -176,6 +187,10 @@ func connect(_ profile: Profile, named name: String) throws -> Int32 {
         }
     }
 
+    if profile.promptsForCode, isatty(STDIN_FILENO) != 1 {
+        throw LapinError("'\(name)' has mfa: \"prompt\", which needs a terminal to ask for the one-time code.")
+    }
+
     // Held until lapin exits; the descriptor is intentionally never closed.
     _ = try acquireConnectionLock(named: name)
     for message in conflicts(with: profile, named: name) {
@@ -196,7 +211,7 @@ func connect(_ profile: Profile, named name: String) throws -> Int32 {
         // Run again before every login, so a rotated password is picked up on reconnect.
         let first = try runPasswordCommand(command)
         var isFirst = true
-        let result = try runConnection(profile, hipReport: hipReport, recorder: recorder, events: events) {
+        let result = try runConnection(profile, named: name, hipReport: hipReport, recorder: recorder, events: events) {
             if isFirst {
                 isFirst = false
                 return first
@@ -219,7 +234,7 @@ func connect(_ profile: Profile, named name: String) throws -> Int32 {
         guard !password.isEmpty else { throw LapinError("Empty password, not connecting.") }
     }
 
-    let result = try runConnection(profile, hipReport: hipReport, recorder: recorder, events: events) { password }
+    let result = try runConnection(profile, named: name, hipReport: hipReport, recorder: recorder, events: events) { password }
     if savedPassword == nil, result.hasConnected, keychainItem(for: profile) != nil {
         offerToSave(password, for: profile, named: name)
     }
@@ -245,6 +260,7 @@ private func offerToSave(_ password: String, for profile: Profile, named name: S
 /// once any session lasted long enough to count as working. `password` is called before each login.
 private func runConnection(
     _ profile: Profile,
+    named name: String,
     hipReport: String?,
     recorder: SessionRecorder,
     events: SessionEvents,
@@ -294,8 +310,9 @@ private func runConnection(
     }
 
     // After sleep or a Wi-Fi change openconnect may keep retrying a dead session for a long time.
+    // With mfa, a new login needs a code, so openconnect gets its own chance to resume the session.
     var systemEvents: SystemEventMonitor?
-    if profile.resolvedReconnect, profile.resolvedReconnectOnNetworkChange {
+    if profile.resolvedReconnect, profile.resolvedReconnectOnNetworkChange, !profile.promptsForCode {
         if let host = profile.tunnelCheckHost {
             let check = TunnelCheck(host: host, state: state)
             systemEvents = SystemEventMonitor(queue: DispatchQueue(label: "lapin.system-events")) { check.trigger($0) }
@@ -310,6 +327,19 @@ private func runConnection(
     interfaceWatch.setEventHandler { recorder.detectInterfaceIfNeeded() }
     interfaceWatch.resume()
 
+    // openconnect asks for the one-time code after the password; the code is never stored.
+    let answerPrompt: ((String) -> String?)? = !profile.promptsForCode ? nil : { prompt in
+        while !state.isStopped {
+            guard let code = try? promptSecret(oneTimeCodePrompt(for: name, openconnectPrompt: prompt)) else { return nil }
+            guard !state.isStopped else { return nil }
+            if !code.isEmpty {
+                state.noteCodeEntered()
+                return code
+            }
+        }
+        return nil
+    }
+
     var hasConnected = false
     var failedAttempts = 0
     while true {
@@ -317,9 +347,9 @@ private func runConnection(
         recorder.sessionStarting()
         let status: Int32
         do {
-            let pid = try startOpenconnect(arguments, password: password())
-            state.setPid(pid)
-            status = waitForExit(pid)
+            let process = try startOpenconnect(arguments, password: password(), answerPrompt: answerPrompt)
+            state.setPid(process.pid)
+            status = process.waitForExit()
             state.setPid(0)
         } catch where hasConnected {
             // Reconnecting: a failing passwordCommand counts as a failed attempt, not the end.
@@ -329,6 +359,7 @@ private func runConnection(
 
         events.sessionEnded()
         let restarted = state.takeRestartRequest()
+        let codeEntered = state.takeCodeEntered()
 
         // A session that ended within a minute most likely never worked (wrong password, bad host),
         // so the first attempt isn't retried and repeated quick failures eventually give up.
@@ -342,6 +373,23 @@ private func runConnection(
         }
 
         guard profile.resolvedReconnect, !state.isStopped else { return (status, hasConnected) }
+
+        if profile.promptsForCode {
+            // Every login needs a new code, so wait for the user instead of retrying on a timer.
+            // A quick failure after a code (mistyped or expired) may be tried again too.
+            guard hasConnected || codeEntered, failedAttempts < 10 else {
+                if failedAttempts >= 10 {
+                    fputs("lapin: giving up after \(failedAttempts) failed logins.\n", stderr)
+                    events.gaveUp(after: failedAttempts)
+                }
+                return (status, hasConnected)
+            }
+            let what = lasted ? "connection lost (openconnect exited with \(status))." : "login failed; was the code mistyped or expired?"
+            fputs("lapin: \(what) Press Enter to log in again with a new one-time code, Ctrl+C to stop.\n", stderr)
+            if lasted { events.connectionLost() }
+            guard waitForEnter(state) else { return (status, hasConnected) }
+            continue
+        }
 
         if restarted {
             events.connectionLost()

@@ -80,28 +80,3 @@ public func openconnectArguments(for profile: Profile, hipReport: String?, user:
     arguments.append(profile.host)
     return arguments
 }
-
-/// Starts `sudo openconnect …` and hands it the VPN password on stdin.
-public func startOpenconnect(_ arguments: [String], password: String) throws -> pid_t {
-    // sudo prompts for the Mac password on /dev/tty, so stdin carries only the VPN password.
-    var pipeEnds: [Int32] = [0, 0]
-    guard pipe(&pipeEnds) == 0 else {
-        throw LapinError("Could not create pipe: \(String(cString: strerror(errno)))")
-    }
-    let (readEnd, writeEnd) = (pipeEnds[0], pipeEnds[1])
-
-    let pid: pid_t
-    do {
-        pid = try spawn("/usr/bin/sudo", arguments, standardInput: readEnd)
-    } catch {
-        close(readEnd)
-        close(writeEnd)
-        throw error
-    }
-    close(readEnd)
-
-    let line = Array((password + "\n").utf8)
-    _ = line.withUnsafeBytes { write(writeEnd, $0.baseAddress, $0.count) }
-    close(writeEnd)
-    return pid
-}
