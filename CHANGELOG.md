@@ -7,6 +7,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.5.0] - 2026-12-05
+
 ### Added
 
 - `lapin cleanup` removes `/etc/hosts` entries vpn-slice left behind after a crash, `kill -9`, or power loss: lines tagged `vpn-slice-utunN AUTOCREATED` whose tunnel is gone or belongs to no connected lapin profile. It lists them and asks first (`-y` skips the question), removes them with one `sudo` call while holding vpn-slice's lock on the file, and keeps the rest byte-for-byte. Tunnels that are still up are never touched. `lapin doctor` warns about stale entries.
