@@ -1,0 +1,81 @@
+import Foundation
+import Testing
+import LapinCore
+
+func decodeProfile(_ extra: String = "") throws -> Profile {
+    let json = """
+    {
+      "host": "vpn.example.com", "username": "user",
+      "keychainService": "lapin.test", "keychainAccount": "user",
+      "routes": ["10.0.0.0/8"], "hosts": []\(extra.isEmpty ? "" : ", " + extra)
+    }
+    """
+    return try JSONDecoder().decode(Profile.self, from: Data(json.utf8))
+}
+
+/// Writes the profile to the config directory under a unique name, for tests that need `loadProfile`.
+func withSavedProfile(_ extra: String, _ body: (String) throws -> Void) throws {
+    let name = "lapin-test-\(UUID().uuidString.prefix(8))"
+    let url = try profileURL(named: name)
+    try FileManager.default.createDirectory(at: configDirectory, withIntermediateDirectories: true)
+    defer { try? FileManager.default.removeItem(at: url) }
+    let json = """
+    {
+      "host": "vpn.example.com", "username": "user",
+      "keychainService": "lapin.test", "keychainAccount": "user",
+      "routes": ["10.0.0.0/8"], "hosts": []\(extra.isEmpty ? "" : ", " + extra)
+    }
+    """
+    try Data(json.utf8).write(to: url)
+    try body(name)
+}
+
+struct OpenconnectArgumentsTests {
+    @Test func basicCommandLine() throws {
+        let arguments = openconnectArguments(for: try decodeProfile(), hipReport: nil, user: "me")
+        #expect(arguments.first == defaultOpenconnectPath)
+        #expect(arguments.contains("--passwd-on-stdin"))
+        #expect(arguments.last == "vpn.example.com")
+        #expect(!arguments.contains { $0.hasPrefix("--certificate") })
+    }
+
+    @Test func certificateAndKeyComeBeforeExtraArgumentsAndHost() throws {
+        let profile = try decodeProfile(#""certificate": "/tmp/cert.pem", "certificateKey": "~/key.pem", "openconnectArguments": ["--no-dtls"]"#)
+        let arguments = openconnectArguments(for: profile, hipReport: nil, user: "me")
+        let home = FileManager.default.homeDirectoryForCurrentUser.path
+        #expect(Array(arguments.suffix(4)) == ["--certificate=/tmp/cert.pem", "--sslkey=\(home)/key.pem", "--no-dtls", "vpn.example.com"])
+    }
+
+    @Test func hipReportRunsAsUser() throws {
+        let arguments = openconnectArguments(for: try decodeProfile(), hipReport: "/x/hip.sh", user: "me")
+        #expect(arguments.contains("--csd-wrapper=/x/hip.sh"))
+        #expect(arguments.contains("--csd-user=me"))
+    }
+}
+
+struct CertificateValidationTests {
+    @Test func rejectsMissingCertificateFile() throws {
+        try withSavedProfile(#""certificate": "/no/such/cert.pem""#) { name in
+            #expect(throws: LapinError.self) { try loadProfile(named: name) }
+        }
+    }
+
+    @Test func rejectsKeyWithoutCertificate() throws {
+        try withSavedProfile(#""certificateKey": "/etc/hosts""#) { name in
+            #expect(throws: LapinError.self) { try loadProfile(named: name) }
+        }
+    }
+
+    @Test func acceptsReadableFiles() throws {
+        try withSavedProfile(#""certificate": "/etc/hosts", "certificateKey": "/etc/hosts""#) { name in
+            let profile = try loadProfile(named: name)
+            #expect(profile.resolvedCertificate == "/etc/hosts")
+        }
+    }
+
+    @Test func expandsTilde() {
+        let home = FileManager.default.homeDirectoryForCurrentUser.path
+        #expect(expandingTilde("~/bin/up.sh") == "\(home)/bin/up.sh")
+        #expect(expandingTilde("/abs/path") == "/abs/path")
+    }
+}

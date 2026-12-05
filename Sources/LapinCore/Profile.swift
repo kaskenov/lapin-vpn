@@ -23,6 +23,10 @@ public struct Profile: Decodable {
     public let openconnectArguments: [String]?
     /// Periodic ping through the tunnel so the gateway's idle timeout doesn't end the session.
     public let keepAlive: KeepAlive?
+    /// Client certificate (PEM or PKCS#12), passed as `--certificate`.
+    public let certificate: String?
+    /// Private key for `certificate` when it's in a separate file, passed as `--sslkey`.
+    public let certificateKey: String?
 
     public struct KeepAlive: Decodable {
         public let host: String?
@@ -36,12 +40,16 @@ public struct Profile: Decodable {
     public enum CodingKeys: String, CodingKey, CaseIterable {
         case host, username, keychainAccount, keychainService, routes, hosts
         case `protocol`, openconnectPath, vpnSlicePath, hipReport, reconnect, openconnectArguments, keepAlive
+        case certificate, certificateKey
     }
 
     public var resolvedProtocol: String { `protocol` ?? "gp" }
     public var resolvedOpenconnectPath: String { openconnectPath ?? defaultOpenconnectPath }
     public var resolvedVpnSlicePath: String { vpnSlicePath ?? defaultVpnSlicePath }
     public var resolvedReconnect: Bool { reconnect ?? true }
+    /// `~` expanded: openconnect runs as root, where `~` would mean root's home.
+    public var resolvedCertificate: String? { certificate.map(expandingTilde) }
+    public var resolvedCertificateKey: String? { certificateKey.map(expandingTilde) }
 
     /// Without a HIP report many GlobalProtect gateways drop the session at the first HIP check,
     /// so `gp` profiles use openconnect's bundled hipreport.sh unless told otherwise.
@@ -62,6 +70,11 @@ public struct Profile: Decodable {
         guard let host, !host.isEmpty else { return nil }
         return (host, keepAlive.intervalMinutes ?? 5)
     }
+}
+
+/// Expands a leading `~` or `~/` to the current user's home directory.
+public func expandingTilde(_ path: String) -> String {
+    (path as NSString).expandingTildeInPath
 }
 
 public func profileURL(named name: String) throws -> URL {
@@ -106,6 +119,17 @@ public func loadProfileWithWarnings(named name: String) throws -> (profile: Prof
         }
         if profile.resolvedKeepAlive == nil {
             throw LapinError("Invalid config \(url.path): keepAlive needs a 'host' when the profile has no hosts or routes.")
+        }
+    }
+    if profile.certificateKey != nil, profile.certificate == nil {
+        throw LapinError("Invalid config \(url.path): certificateKey needs certificate.")
+    }
+    for (key, path) in [("certificate", profile.resolvedCertificate), ("certificateKey", profile.resolvedCertificateKey)] {
+        guard let path else { continue }
+        var isDirectory: ObjCBool = false
+        guard FileManager.default.fileExists(atPath: path, isDirectory: &isDirectory), !isDirectory.boolValue,
+              FileManager.default.isReadableFile(atPath: path) else {
+            throw LapinError("Invalid config \(url.path): \(key) '\(path)' is not a readable file.")
         }
     }
     let warnings = unknownProfileKeys(in: data).map { "unknown key '\($0)' in \(url.lastPathComponent)" }

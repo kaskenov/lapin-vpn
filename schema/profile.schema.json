@@ -76,6 +76,18 @@
       "default": [],
       "examples": [["--reconnect-timeout=600"]]
     },
+    "certificate": {
+      "description": "Client certificate file (PEM or PKCS#12), passed to openconnect as --certificate. ~ is expanded. Keep it chmod 600; the key must not be passphrase-protected.",
+      "type": "string",
+      "minLength": 1,
+      "examples": ["~/.config/lapin/work-cert.pem"]
+    },
+    "certificateKey": {
+      "description": "Private key file for 'certificate' when the key isn't inside it, passed as --sslkey. ~ is expanded. Keep it chmod 600.",
+      "type": "string",
+      "minLength": 1,
+      "examples": ["~/.config/lapin/work-key.pem"]
+    },
     "keepAlive": {
       "description": "Ping a host through the tunnel periodically so the gateway doesn't close the session as idle. {} pings the first entry of 'hosts' (or the first route's address) every 5 minutes.",
       "type": "object",

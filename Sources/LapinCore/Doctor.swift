@@ -65,6 +65,12 @@ public func doctorProfileReport(named name: String) -> DoctorProfileReport {
                   !FileManager.default.isExecutableFile(atPath: defaultBundledHipReportPath) {
             note(.warn("no HIP report script; many GlobalProtect gateways will drop the session"))
         }
+        // The key is in `certificateKey`, or inside `certificate` when there's no separate key file.
+        if let keyFile = profile.resolvedCertificateKey ?? profile.resolvedCertificate,
+           let mode = (try? FileManager.default.attributesOfItem(atPath: keyFile))?[.posixPermissions] as? Int,
+           mode & 0o077 != 0 {
+            note(.warn("private key \(keyFile) is readable by other users; run 'chmod 600 \(keyFile)'"))
+        }
         let passwordSaved = hasPassword(for: profile)
         if !passwordSaved {
             note(.fail("no keychain password; run 'lapin password \(name)'"))

@@ -70,6 +70,12 @@ public func openconnectArguments(for profile: Profile, hipReport: String?, user:
         // openconnect runs as root; the report script doesn't need to.
         arguments += ["--csd-wrapper=\(hipReport)", "--csd-user=\(user)"]
     }
+    if let certificate = profile.resolvedCertificate {
+        arguments.append("--certificate=\(certificate)")
+    }
+    if let key = profile.resolvedCertificateKey {
+        arguments.append("--sslkey=\(key)")
+    }
     arguments += profile.openconnectArguments ?? []
     arguments.append(profile.host)
     return arguments
