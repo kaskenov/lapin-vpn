@@ -86,6 +86,18 @@
       "minLength": 1,
       "examples": ["op read op://Work/VPN/password", "pass show work/vpn"]
     },
+    "onConnect": {
+      "description": "Command run as you (never as root) with /bin/sh -c once the tunnel is up, and again after each reconnect. Gets LAPIN_PROFILE, LAPIN_INTERFACE, and LAPIN_EVENT (connect or reconnect). A leading ~ is expanded. Stopped after 30 seconds; a failure only prints a warning.",
+      "type": "string",
+      "minLength": 1,
+      "examples": ["~/bin/work-up.sh"]
+    },
+    "onDisconnect": {
+      "description": "Command run as you with /bin/sh -c after openconnect exits, before lapin exits or reconnects; only for sessions whose tunnel came up. LAPIN_EVENT is disconnect. Stopped after 30 seconds.",
+      "type": "string",
+      "minLength": 1,
+      "examples": ["~/bin/work-down.sh"]
+    },
     "notifications": {
       "description": "Show a macOS notification when the connection drops, when a reconnect succeeds, and when lapin gives up reconnecting. Not on the first connect or on Ctrl+C.",
       "type": "boolean",

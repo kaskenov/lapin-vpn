@@ -26,6 +26,9 @@ public struct Profile: Decodable {
     public let keepAlive: KeepAlive?
     /// Shell command whose first line of output is the VPN password, instead of the keychain.
     public let passwordCommand: String?
+    /// Commands run as the user once the tunnel is up (again after each reconnect), and after it's down.
+    public let onConnect: String?
+    public let onDisconnect: String?
     /// macOS notifications when the connection drops, recovers, or gives up.
     public let notifications: Bool?
     /// Client certificate (PEM or PKCS#12), passed as `--certificate`.
@@ -45,7 +48,7 @@ public struct Profile: Decodable {
     public enum CodingKeys: String, CodingKey, CaseIterable {
         case host, username, keychainAccount, keychainService, routes, hosts
         case `protocol`, openconnectPath, vpnSlicePath, hipReport, reconnect, openconnectArguments, keepAlive
-        case certificate, certificateKey, passwordCommand, notifications
+        case certificate, certificateKey, passwordCommand, notifications, onConnect, onDisconnect
     }
 
     public var resolvedProtocol: String { `protocol` ?? "gp" }

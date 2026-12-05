@@ -135,6 +135,8 @@ If the profile has no saved VPN password, lapin asks for it first (hidden input)
 | `vpnSlicePath` | no | Default `<prefix>/bin/vpn-slice` |
 | `hipReport` | no | Script that answers GlobalProtect HIP checks (`--csd-wrapper`). For `gp` it defaults to openconnect's `<prefix>/opt/openconnect/libexec/openconnect/hipreport.sh`; `""` turns it off |
 | `reconnect` | no | Default `true`: when the connection drops and openconnect gives up (e.g. `Cookie was rejected by server`), log in again with the saved password. Retries with a growing delay (up to 60s) and stops after 10 failed tries in a row. A connection that fails within its first minute isn't retried |
+| `onConnect` | no | Command to run once the tunnel is up, and again after each reconnect, e.g. `"~/bin/work-up.sh"`. See [hooks](#hooks) |
+| `onDisconnect` | no | Command to run after the tunnel goes down, e.g. `"~/bin/work-down.sh"` |
 | `notifications` | no | Default `true`: a macOS notification when the connection drops and lapin starts reconnecting, when the reconnect succeeds, and when lapin gives up. Not on the first connect or on Ctrl+C. They come from Script Editor (`osascript`), so allow its notifications in System Settings ▸ Notifications if none appear |
 | `openconnectArguments` | no | Extra `openconnect` options passed as-is, e.g. `["--reconnect-timeout=600"]` to keep resuming a dropped session for 10 minutes before logging in again |
 | `certificate` | no | Client certificate file (PEM or PKCS#12) for gateways that require one, passed to `openconnect` as `--certificate`. `~` is expanded. See [client certificates](#client-certificates) |
@@ -142,6 +144,20 @@ If the profile has no saved VPN password, lapin asks for it first (hidden input)
 | `keepAlive` | no | Keeps the gateway from closing the session as idle (`Idle timeout is 180 minutes` in the openconnect output). `{}` pings the first entry of `hosts` (or the first route's address) once every 5 minutes. Set `host` to pick another address that goes through the VPN, and `intervalMinutes` to change how often: `{"host": "10.20.30.40", "intervalMinutes": 10}` |
 
 lapin warns about keys it doesn't know, which are usually typos: `lapin: warning: unknown key 'keepalive' in work.json`. It shows the warning when you connect, after `lapin edit`, and in `lapin doctor`; the profile still works.
+
+### Hooks
+
+`onConnect` and `onDisconnect` run a command when the tunnel comes up and after it goes down, to mount a share, start an SSH tunnel, or undo it:
+
+```json
+"onConnect": "~/bin/work-up.sh",
+"onDisconnect": "~/bin/work-down.sh"
+```
+
+- They run with `/bin/sh -c` as **you, never as root**. lapin isn't root, and the hooks aren't passed to openconnect's `-s` script. Use `sudo` inside the hook if you really need it.
+- `onConnect` runs once lapin sees the tunnel interface carry the profile's routes or hosts, and again after each successful reconnect. `onDisconnect` runs after openconnect exits, before lapin exits or waits to reconnect, and only for sessions whose tunnel came up.
+- Environment: `LAPIN_PROFILE`, `LAPIN_INTERFACE` (`utun4`), and `LAPIN_EVENT` (`connect`, `reconnect`, or `disconnect`). A leading `~` is expanded. stdin is `/dev/null`; output goes to lapin's terminal.
+- A failing hook only prints a warning. A hook still running after 30 seconds is stopped, together with anything it started.
 
 ### Client certificates
 

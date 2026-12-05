@@ -29,13 +29,17 @@ final class ConnectionState {
     }
 }
 
-/// Reacts to the connection's life cycle. Called from the reconnect loop and, for `tunnelUp`,
-/// from the interface-detection timer.
+/// Reacts to the connection's life cycle: notifications and hooks. Called from the reconnect loop
+/// and, for `tunnelUp`, from the interface-detection timer.
 final class SessionEvents {
     private let name: String
     private let profile: Profile
     private let lock = NSLock()
     private var recovering = false
+    private var hasBeenUp = false
+    private var sessionInterface: String?
+    /// Hooks run one at a time, so onDisconnect waits for a still-running onConnect.
+    private let hooks = DispatchQueue(label: "lapin.hooks")
 
     init(name: String, profile: Profile) {
         self.name = name
@@ -43,11 +47,30 @@ final class SessionEvents {
     }
 
     func tunnelUp(interface: String) {
-        let wasRecovering = lock.withLock { () -> Bool in
-            defer { recovering = false }
-            return recovering
+        let (wasRecovering, isFirst) = lock.withLock { () -> (Bool, Bool) in
+            defer {
+                recovering = false
+                hasBeenUp = true
+                sessionInterface = interface
+            }
+            return (recovering, !hasBeenUp)
         }
         if wasRecovering { notify("Reconnected.") }
+        if let command = profile.onConnect {
+            let event: HookEvent = isFirst ? .connect : .reconnect
+            hooks.async { self.run("onConnect", command, interface: interface, event: event) }
+        }
+    }
+
+    /// Call after openconnect exits, before lapin exits or waits to reconnect.
+    func sessionEnded() {
+        let interface = lock.withLock { () -> String? in
+            defer { sessionInterface = nil }
+            return sessionInterface
+        }
+        // Only undo what onConnect did: a session whose tunnel never came up gets no onDisconnect.
+        guard let interface, let command = profile.onDisconnect else { return }
+        hooks.sync { run("onDisconnect", command, interface: interface, event: .disconnect) }
     }
 
     func connectionLost() {
@@ -62,6 +85,20 @@ final class SessionEvents {
     private func notify(_ message: String) {
         guard profile.resolvedNotifications else { return }
         postNotification(title: "lapin: \(name)", message: message)
+    }
+
+    private func run(_ key: String, _ command: String, interface: String, event: HookEvent) {
+        let environment = hookEnvironment(profile: name, interface: interface, event: event)
+        switch runHook(command, environment: environment) {
+        case .succeeded:
+            break
+        case .failed(let status):
+            fputs("lapin: warning: \(key) exited with status \(status).\n", stderr)
+        case .timedOut:
+            fputs("lapin: warning: \(key) didn't finish within 30 seconds and was stopped.\n", stderr)
+        case .couldNotStart(let reason):
+            fputs("lapin: warning: \(key) could not start: \(reason)\n", stderr)
+        }
     }
 }
 
@@ -212,6 +249,8 @@ private func runConnection(
             fputs("lapin: \(error)\n", stderr)
             status = 1
         }
+
+        events.sessionEnded()
 
         // A session that ended within a minute most likely never worked (wrong password, bad host),
         // so the first attempt isn't retried and repeated quick failures eventually give up.

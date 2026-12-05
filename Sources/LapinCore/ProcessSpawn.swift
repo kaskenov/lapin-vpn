@@ -12,7 +12,9 @@ public func shellQuote(_ value: String) -> String {
 /// terminal, and Ctrl+C never reaches them. posix_spawn without POSIX_SPAWN_SETPGROUP avoids that.
 /// `quiet` sends stdout/stderr to /dev/null instead, for background helpers. `standardInput`,
 /// `standardOutput`, and `standardError` replace single streams with the given descriptors, and
-/// `environment` adds variables to lapin's own.
+/// `environment` adds variables to lapin's own. `newProcessGroup` puts the child in a group of its
+/// own (with the child's pid as its id), so it can be killed along with its children and Ctrl+C
+/// doesn't reach it.
 public func spawn(
     _ path: String,
     _ arguments: [String],
@@ -20,7 +22,8 @@ public func spawn(
     standardOutput: Int32? = nil,
     standardError: Int32? = nil,
     quiet: Bool = false,
-    environment: [String: String] = [:]
+    environment: [String: String] = [:],
+    newProcessGroup: Bool = false
 ) throws -> pid_t {
     var fileActions: posix_spawn_file_actions_t?
     posix_spawn_file_actions_init(&fileActions)
@@ -44,7 +47,12 @@ public func spawn(
     var attributes: posix_spawnattr_t?
     posix_spawnattr_init(&attributes)
     defer { posix_spawnattr_destroy(&attributes) }
-    posix_spawnattr_setflags(&attributes, Int16(POSIX_SPAWN_CLOEXEC_DEFAULT | POSIX_SPAWN_SETSIGDEF))
+    var flags = POSIX_SPAWN_CLOEXEC_DEFAULT | POSIX_SPAWN_SETSIGDEF
+    if newProcessGroup {
+        flags |= POSIX_SPAWN_SETPGROUP
+        posix_spawnattr_setpgroup(&attributes, 0)
+    }
+    posix_spawnattr_setflags(&attributes, Int16(flags))
     var defaultSignals = sigset_t()
     sigemptyset(&defaultSignals)
     sigaddset(&defaultSignals, SIGINT)
