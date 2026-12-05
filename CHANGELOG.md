@@ -7,6 +7,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.7.1] - 2026-12-06
+
 ### Fixed
 
 - `lapin up -d` could fail with "'lapin up' didn't pass the password": the descriptors passed to the background lapin could overwrite each other, depending on which descriptor numbers were free.
