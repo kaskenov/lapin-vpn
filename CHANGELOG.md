@@ -24,6 +24,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Programs lapin starts (sudo, hooks, passwordCommand) no longer inherit blocked signals from the thread that started them, so a hook that runs too long is stopped with SIGTERM as intended.
 - `lapin status <profile>` exits with 4 instead of 1 when the profile isn't connected. Unknown options and wrong argument counts exit with 2.
 
+### Fixed
+
+- lapin crashed after disconnecting when a profile had no `keepAlive` or no `reconnect`, so `onDisconnect` hooks didn't run and the session's state file was left behind.
+
 ## [0.6.0] - 2026-12-05
 
 ### Added

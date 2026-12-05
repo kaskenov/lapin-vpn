@@ -435,19 +435,24 @@ func runConnection(
 
     // Keep sudo's timestamp fresh so a reconnect hours later doesn't wait for the Mac password.
     // The root helper of background mode doesn't need sudo again.
-    let sudoKeepAlive = DispatchSource.makeTimerSource(queue: .global())
+    // A dispatch source released without ever being resumed crashes the process, so each timer
+    // exists only if it runs.
+    var sudoKeepAliveTimer: DispatchSourceTimer?
     if profile.resolvedReconnect, case .sudo = launcher {
+        let sudoKeepAlive = DispatchSource.makeTimerSource(queue: .global())
         sudoKeepAlive.schedule(deadline: .now() + 60, repeating: 60)
         sudoKeepAlive.setEventHandler {
             if let pid = try? spawn("/usr/bin/sudo", ["-n", "-v"], quiet: true) { _ = waitForExit(pid) }
         }
         sudoKeepAlive.resume()
+        sudoKeepAliveTimer = sudoKeepAlive
     }
 
     // openconnect's dead peer detection doesn't count as activity for the gateway's idle timeout;
     // a ping through the tunnel does. Failed pings (tunnel still coming up) are harmless.
-    let tunnelKeepAlive = DispatchSource.makeTimerSource(queue: .global())
+    var tunnelKeepAliveTimer: DispatchSourceTimer?
     if let keepAlive = profile.resolvedKeepAlive {
+        let tunnelKeepAlive = DispatchSource.makeTimerSource(queue: .global())
         let interval = keepAlive.intervalMinutes * 60
         tunnelKeepAlive.schedule(deadline: .now() + .seconds(interval), repeating: .seconds(interval))
         tunnelKeepAlive.setEventHandler {
@@ -456,6 +461,11 @@ func runConnection(
             }
         }
         tunnelKeepAlive.resume()
+        tunnelKeepAliveTimer = tunnelKeepAlive
+    }
+    defer {
+        sudoKeepAliveTimer?.cancel()
+        tunnelKeepAliveTimer?.cancel()
     }
 
     // After sleep or a Wi-Fi change openconnect may keep retrying a dead session for a long time.

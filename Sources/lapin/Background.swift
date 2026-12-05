@@ -285,10 +285,13 @@ func disconnect(named name: String?, all: Bool) throws -> Int32 {
             throw LapinError("'\(name)' was connected by an older lapin; press Ctrl+C in its terminal.")
         }
         kill(state.pid, SIGTERM)
+        if !all { print("Disconnecting '\(name)'…") }
     }
+    if all { print("Disconnecting \(names.map { "'\($0)'" }.joined(separator: ", "))…") }
 
     var waiting = Set(names)
-    let deadline = Date().addingTimeInterval(30)
+    // openconnect logs out of the gateway first, which can take a while on a bad network.
+    let deadline = Date().addingTimeInterval(90)
     while !waiting.isEmpty, Date() < deadline {
         usleep(200_000)
         for name in waiting.sorted() where !isConnected(named: name) {
@@ -298,7 +301,7 @@ func disconnect(named name: String?, all: Bool) throws -> Int32 {
     }
     guard waiting.isEmpty else {
         let list = waiting.sorted().map { "'\($0)'" }.joined(separator: ", ")
-        throw LapinError("\(list) still disconnecting after 30 seconds; see 'lapin logs'.")
+        throw LapinError("\(list) still disconnecting after 90 seconds; see 'lapin logs'.")
     }
     return ExitCode.ok
 }
