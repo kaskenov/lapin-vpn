@@ -63,7 +63,7 @@ if (( CURRENT >= 3 )); then
       ;;
     status)
       if [[ $PREFIX == -* ]]; then
-        compadd -- --verify --json
+        compadd -- --verify --json --watch
       else
         _wanted profiles expl 'profile' compadd -a profiles
       fi

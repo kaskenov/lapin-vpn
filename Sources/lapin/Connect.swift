@@ -106,21 +106,44 @@ final class TunnelCheck {
     }
 }
 
-/// Reacts to the connection's life cycle: notifications and hooks. Called from the reconnect loop
-/// and, for `tunnelUp`, from the interface-detection timer.
+/// Reacts to the connection's life cycle: notifications, hooks, and the events file read by
+/// `lapin status --watch`. Called from the reconnect loop and, for `tunnelUp`, from the
+/// interface-detection timer.
 final class SessionEvents {
     private let name: String
     private let profile: Profile
+    private let log: EventLog
     private let lock = NSLock()
     private var recovering = false
     private var hasBeenUp = false
     private var sessionInterface: String?
+    private var reconnects = 0
     /// Hooks run one at a time, so onDisconnect waits for a still-running onConnect.
     private let hooks = DispatchQueue(label: "lapin.hooks")
 
     init(name: String, profile: Profile) {
         self.name = name
         self.profile = profile
+        log = EventLog(name: name)
+    }
+
+    private func record(_ kind: ConnectionEvent.Kind, interface: String? = nil, input: String? = nil, exitCode: Int32? = nil) {
+        let count = lock.withLock { reconnects }
+        log.append(ConnectionEvent(kind, profile: name, interface: interface, reconnects: count, input: input, exitCode: exitCode))
+    }
+
+    /// Call before each login.
+    func sessionStarting() {
+        let isFirst = lock.withLock { () -> Bool in
+            defer { if hasBeenUp || recovering { reconnects += 1 } }
+            return !hasBeenUp && !recovering
+        }
+        record(isFirst ? .connecting : .reconnecting)
+    }
+
+    /// Call once lapin is about to exit.
+    func finished(exitCode: Int32) {
+        record(.disconnected, exitCode: exitCode)
     }
 
     func tunnelUp(interface: String) {
@@ -132,6 +155,7 @@ final class SessionEvents {
             }
             return (recovering, !hasBeenUp)
         }
+        record(.connected, interface: interface)
         if wasRecovering { notify("Reconnected.") }
         if let command = profile.onConnect {
             let event: HookEvent = isFirst ? .connect : .reconnect
@@ -152,10 +176,12 @@ final class SessionEvents {
 
     func connectionLost() {
         lock.withLock { recovering = true }
+        record(.lost)
         notify(profile.promptsForCode ? "Connection lost. Press Enter in the terminal to log in again." : "Connection lost. Reconnecting…")
     }
 
     func gaveUp(after attempts: Int) {
+        record(.gaveUp)
         notify("Gave up reconnecting after \(attempts) failed tries.")
     }
 
@@ -205,6 +231,8 @@ func connect(_ profile: Profile, named name: String) throws -> Int32 {
     defer { recorder.remove() }
     let events = SessionEvents(name: name, profile: profile)
     recorder.onTunnelUp = { events.tunnelUp(interface: $0) }
+    var exitCode = ExitCode.failure
+    defer { events.finished(exitCode: exitCode) }
 
     // Get the password as the current user before escalating to root.
     if let command = profile.passwordCommand {
@@ -218,7 +246,8 @@ func connect(_ profile: Profile, named name: String) throws -> Int32 {
             }
             return try runPasswordCommand(command)
         }
-        return result.exitCode
+        exitCode = result.exitCode
+        return exitCode
     }
 
     // Without a saved password, ask for one and keep it in memory for this run's reconnects.
@@ -233,10 +262,11 @@ func connect(_ profile: Profile, named name: String) throws -> Int32 {
     }
 
     let result = try runConnection(profile, named: name, hipReport: hipReport, recorder: recorder, events: events) { password }
+    exitCode = result.exitCode
     if savedPassword == nil, result.hasConnected, keychainItem(for: profile) != nil {
         offerToSave(password, for: profile, named: name)
     }
-    return result.exitCode
+    return exitCode
 }
 
 /// Once a typed password has worked, asks whether to keep it in the keychain.
@@ -344,6 +374,7 @@ private func runConnection(
     while true {
         let startedAt = Date()
         recorder.sessionStarting()
+        events.sessionStarting()
         let status: Int32
         do {
             let process = try startOpenconnect(arguments, password: password(), answerPrompt: answerPrompt)

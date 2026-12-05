@@ -13,6 +13,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Documented exit codes: 0 success, 1 error, 2 usage error, 3 input needed, 4 not connected.
 - `--non-interactive` (implied when stdin isn't a terminal): lapin never asks and exits with code 3, naming what it needed (`password`, `otp`, `confirmation`, `editor`).
 - `lapin remove -y` skips the question.
+- `lapin status --watch [--json]` prints connection events as they happen (`connecting`, `connected`, `lost`, `reconnecting`, `gave_up`, `disconnected`), starting with the current state. Each connection writes them to `~/.config/lapin/.<profile>.events`.
 - Profile editing without an editor: `lapin create|edit <profile> --from-json <file|->` writes the whole profile, `lapin set <profile> <key> <value…>` changes one key (`lapin set work routes 10.0.0.0/8 172.16.5.0/24`), and `lapin unset <profile> <key>` removes one. Changes are checked before the file is replaced. `set` and `unset` can no longer be profile names.
 
 ### Changed

@@ -26,6 +26,9 @@ func printUsage() {
                                     Show tunnel interface, uptime, routes, and hosts of connected
                                     profiles; --verify fails unless everything goes through the
                                     tunnel
+      lapin status [profile] --watch [--json]
+                                    Print connection events as they happen (connecting,
+                                    connected, lost, reconnecting, gave up, disconnected)
       lapin doctor [--json]         Check dependencies, profiles, and common misconfiguration
       lapin cleanup [-y]            Remove /etc/hosts entries left behind by crashed tunnels
       lapin remove <profile> [-y]   Delete the profile and its saved password
@@ -102,7 +105,11 @@ func run() -> Int32 {
             }
             return try copyOrRename(from: profiles[0], to: profiles[1], rename: command == "rename")
         case "status":
-            let parsed = try parseArguments(commandArguments, flags: ["--verify", "--json"])
+            let parsed = try parseArguments(commandArguments, flags: ["--verify", "--json", "--watch"])
+            if parsed.has("--watch") {
+                guard !parsed.has("--verify") else { throw LapinError("--watch and --verify can't be combined.", kind: .usage) }
+                return try watchStatus(named: parsed.singleProfile(), json: json)
+            }
             return try showStatus(named: parsed.singleProfile(), verify: parsed.has("--verify"), json: json)
         case "cleanup":
             let parsed = try parseArguments(commandArguments, flags: ["-y", "--yes"])

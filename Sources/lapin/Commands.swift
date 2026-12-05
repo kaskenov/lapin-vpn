@@ -173,6 +173,7 @@ func removeProfile(named name: String, skipQuestion: Bool) throws -> Int32 {
     try FileManager.default.removeItem(at: url)
     try? FileManager.default.removeItem(at: lockURL(named: name))
     try? FileManager.default.removeItem(at: stateURL(named: name))
+    try? FileManager.default.removeItem(at: eventsURL(named: name))
     print("Removed '\(name)'.")
     return 0
 }

@@ -34,6 +34,38 @@ func showStatus(named name: String?, verify: Bool, json: Bool) throws -> Int32 {
     return 0
 }
 
+/// `lapin status [profile] --watch [--json]`: the current state of connected profiles, then one
+/// line per change until Ctrl+C.
+func watchStatus(named name: String?, json: Bool) throws -> Int32 {
+    if let name { _ = try profileURL(named: name) }
+    let follower = EventFollower()
+    var events = follower.currentState()
+    while true {
+        for event in events where name == nil || event.profile == name {
+            print(json ? try event.jsonLine() : describe(event))
+        }
+        fflush(stdout)
+        usleep(500_000)
+        events = follower.poll()
+    }
+}
+
+private func describe(_ event: ConnectionEvent) -> String {
+    let formatter = DateFormatter()
+    formatter.dateFormat = "HH:mm:ss"
+    let what: String
+    switch event.event {
+    case .connecting: what = "connecting"
+    case .connected: what = "connected" + (event.interface.map { " (\($0))" } ?? "")
+    case .lost: what = "connection lost"
+    case .reconnecting: what = "reconnecting"
+    case .gaveUp: what = "gave up reconnecting"
+    case .needsInput: what = "waiting for " + (event.input == "otp" ? "a one-time code ('lapin otp \(event.profile)')" : event.input ?? "input")
+    case .disconnected: what = "disconnected" + (event.exitCode.map { $0 == 0 ? "" : " (exit code \($0))" } ?? " (lapin ended unexpectedly)")
+    }
+    return "\(formatter.string(from: event.time))  \(event.profile)  \(what)"
+}
+
 private func printStatus(_ status: ProfileStatus) {
     guard status.connected else {
         print("\(status.name)  not connected")

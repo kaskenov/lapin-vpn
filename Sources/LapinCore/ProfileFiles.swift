@@ -140,5 +140,6 @@ public func renameProfile(from source: String, to target: String) throws -> Pass
     try FileManager.default.removeItem(at: sourceURL)
     try? FileManager.default.removeItem(at: lockURL(named: source))
     try? FileManager.default.removeItem(at: stateURL(named: source))
+    try? FileManager.default.removeItem(at: eventsURL(named: source))
     return result
 }

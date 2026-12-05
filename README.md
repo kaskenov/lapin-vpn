@@ -99,6 +99,7 @@ If the profile has no saved VPN password, lapin asks for it first (hidden input)
 | `lapin rename <from> <to>` | Like `copy`, then remove the old profile and its keychain item. Refused while `<from>` is connected |
 | `lapin list [--json]` | Show all profiles, whether a password is saved, and which are connected |
 | `lapin status [profile] [--verify] [--json]` | Show the tunnel interface, uptime, reconnects, routes, and `/etc/hosts` entries of connected profiles ([details](#check-the-tunnel)) |
+| `lapin status [profile] --watch [--json]` | Print connection events as they happen, until Ctrl+C |
 | `lapin doctor [--json]` | Check Homebrew tools, sudo, profiles, keychain passwords, stale `/etc/hosts` entries, and overlapping routes or hosts |
 | `lapin cleanup [-y]` | Remove `/etc/hosts` entries that `vpn-slice` left behind after a crash, `kill -9`, or power loss. Lists them and asks first (`-y` skips the question) |
 | `lapin remove <profile> [-y]` | Delete the profile and its saved password (asks first unless `-y`; refused while connected) |
@@ -197,6 +198,7 @@ For each connected profile (or only the one you name) it shows the tunnel interf
 
 - `lapin status --verify` exits with status 1 if a route or host doesn't go through its tunnel or a profile host has no `/etc/hosts` entry. Use it in scripts. A named profile that isn't connected exits with status 4, with or without `--verify`.
 - `lapin status --json` prints the same as JSON ([format below](#status-json)).
+- `lapin status --watch` prints a line whenever a connection changes: connecting, connected, lost, reconnecting, gave up, disconnected. With `--json`, one JSON object per line ([format](docs/cli-interface.md#events)), for menu bar tools and scripts.
 
 `curl ifconfig.me` should still show your normal public IP: traffic outside the profile's routes doesn't go through the VPN.
 

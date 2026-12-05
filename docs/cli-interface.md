@@ -144,3 +144,25 @@ Without an editor, so a front-end can change profiles. All of these check the re
 - `lapin unset <profile> <key>` removes a key so its default applies. Removing the last `keepAlive` key turns keepalive off.
 
 An unknown key or a value of the wrong type is a usage error (exit code 2). The file is rewritten with sorted keys and two-space indentation.
+
+## Events
+
+`lapin status [profile] --watch --json` prints one JSON object per line, flushed immediately, until it's stopped. It starts with the latest event of every connected profile, then prints each change:
+
+```json
+{"event":"connected","exitCode":null,"input":null,"interface":"utun4","profile":"work","reconnects":0,"schemaVersion":1,"time":"2026-12-05T09:12:04Z"}
+```
+
+| `event` | Meaning |
+|---|---|
+| `connecting` | lapin started logging in for the first time |
+| `connected` | The tunnel is up and vpn-slice has set up routes and hosts; `interface` is set |
+| `lost` | The session ended unexpectedly; lapin will log in again |
+| `reconnecting` | lapin is logging in again; `reconnects` counts the attempts |
+| `gave_up` | lapin stopped trying after repeated failures; `disconnected` follows |
+| `needs_input` | lapin waits for input it can't ask for itself; `input` is `otp` |
+| `disconnected` | lapin exited; `exitCode` is its exit code, or `null` if it ended without saying so (crash, `kill -9`) |
+
+`lapin status --watch` without `--json` prints the same events for people.
+
+Each connection writes its events to `~/.config/lapin/.<profile>.events`, starting afresh on every run. The file stays after lapin exits so a late reader sees how the last run ended.

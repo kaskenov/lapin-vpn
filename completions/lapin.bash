@@ -52,7 +52,7 @@ _lapin() {
             ;;
         status)
             case "$cur" in
-                -*) COMPREPLY=( $(compgen -W "--verify --json" -- "$cur") ) ;;
+                -*) COMPREPLY=( $(compgen -W "--verify --json --watch" -- "$cur") ) ;;
                 *) COMPREPLY=( $(compgen -W "$(_lapin_profiles)" -- "$cur") ) ;;
             esac
             ;;

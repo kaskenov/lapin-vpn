@@ -38,6 +38,7 @@ complete -c lapin -n '__fish_seen_subcommand_from set unset; and test (count (co
 complete -c lapin -n '__fish_seen_subcommand_from password' -l stdin -d 'Read the password from stdin'
 complete -c lapin -n '__fish_seen_subcommand_from status' -l verify -d 'Fail unless everything goes through the tunnel'
 complete -c lapin -n '__fish_seen_subcommand_from status' -l json -d 'Machine-readable output'
+complete -c lapin -n '__fish_seen_subcommand_from status' -l watch -d 'Print connection events as they happen'
 complete -c lapin -n '__fish_seen_subcommand_from cleanup remove' -s y -l yes -d "Don't ask before removing"
 complete -c lapin -n '__fish_seen_subcommand_from list show doctor connect' -l json -d 'Machine-readable output'
 complete -c lapin -l non-interactive -d 'Never ask; fail with exit code 3 instead'
