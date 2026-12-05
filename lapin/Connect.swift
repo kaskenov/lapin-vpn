@@ -131,6 +131,10 @@ func connect(_ profile: Profile, named name: String) throws -> Int32 {
     _ = try acquireConnectionLock(named: name)
     warnAboutConflicts(with: profile, named: name)
 
+    if let keepAlive = profile.resolvedKeepAlive {
+        fputs("lapin: pinging \(keepAlive.host) every \(keepAlive.intervalMinutes) min to keep the session from going idle.\n", stderr)
+    }
+
     // Read the keychain as the current user before escalating to root.
     let password = try readPassword(for: profile, named: name)
 
@@ -176,6 +180,20 @@ func connect(_ profile: Profile, named name: String) throws -> Int32 {
             if let pid = try? spawn("/usr/bin/sudo", ["-n", "-v"], quiet: true) { _ = waitForExit(pid) }
         }
         sudoKeepAlive.resume()
+    }
+
+    // openconnect's dead peer detection doesn't count as activity for the gateway's idle timeout;
+    // a ping through the tunnel does. Failed pings (tunnel still coming up) are harmless.
+    let tunnelKeepAlive = DispatchSource.makeTimerSource(queue: .global())
+    if let keepAlive = profile.resolvedKeepAlive {
+        let interval = keepAlive.intervalMinutes * 60
+        tunnelKeepAlive.schedule(deadline: .now() + .seconds(interval), repeating: .seconds(interval))
+        tunnelKeepAlive.setEventHandler {
+            if let pid = try? spawn("/sbin/ping", ["-c", "1", "-t", "5", "-q", keepAlive.host], quiet: true) {
+                _ = waitForExit(pid)
+            }
+        }
+        tunnelKeepAlive.resume()
     }
 
     var hasConnected = false

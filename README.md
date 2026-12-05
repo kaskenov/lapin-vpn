@@ -108,6 +108,7 @@ Run it **without** `sudo`. It asks for your Mac password when it starts `opencon
 | `hipReport` | no | Script that answers GlobalProtect HIP checks (`--csd-wrapper`). For `gp` it defaults to openconnect's `/opt/homebrew/opt/openconnect/libexec/openconnect/hipreport.sh`; `""` turns it off |
 | `reconnect` | no | Default `true`: when the connection drops and openconnect gives up (e.g. `Cookie was rejected by server`), log in again with the saved password. Retries with a growing delay (up to 60s) and stops after 10 failed tries in a row. A connection that fails within its first minute isn't retried |
 | `openconnectArguments` | no | Extra `openconnect` options passed as-is, e.g. `["--reconnect-timeout=600"]` to keep resuming a dropped session for 10 minutes before logging in again |
+| `keepAlive` | no | Keeps the gateway from closing the session as idle (`Idle timeout is 180 minutes` in the openconnect output). `{}` pings the first entry of `hosts` (or the first route's address) once every 5 minutes. Set `host` to pick another address that goes through the VPN, and `intervalMinutes` to change how often: `{"host": "10.20.30.40", "intervalMinutes": 10}` |
 
 List each host **exactly**. `vpn-slice` looks up each name once, when you connect, so `company.com` does not cover `jira.company.com`, and wildcards aren't supported.
 

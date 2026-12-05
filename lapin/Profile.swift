@@ -21,6 +21,13 @@ struct Profile: Decodable {
     let reconnect: Bool?
     /// Passed to openconnect as-is, before the host.
     let openconnectArguments: [String]?
+    /// Periodic ping through the tunnel so the gateway's idle timeout doesn't end the session.
+    let keepAlive: KeepAlive?
+
+    struct KeepAlive: Decodable {
+        let host: String?
+        let intervalMinutes: Int?
+    }
 
     var resolvedProtocol: String { `protocol` ?? "gp" }
     var resolvedOpenconnectPath: String { openconnectPath ?? defaultOpenconnectPath }
@@ -34,6 +41,17 @@ struct Profile: Decodable {
         guard resolvedProtocol == "gp" else { return nil }
         return FileManager.default.isExecutableFile(atPath: defaultBundledHipReportPath)
             ? defaultBundledHipReportPath : nil
+    }
+
+    /// The host to ping and the interval in minutes, or nil when keepalive is off or has no host.
+    /// Without an explicit host, the first VPN host or the address of the first route is used.
+    var resolvedKeepAlive: (host: String, intervalMinutes: Int)? {
+        guard let keepAlive else { return nil }
+        let host = keepAlive.host
+            ?? hosts.first
+            ?? routes.first.map { String($0.split(separator: "/", maxSplits: 1)[0]) }
+        guard let host, !host.isEmpty else { return nil }
+        return (host, keepAlive.intervalMinutes ?? 5)
     }
 }
 
@@ -62,6 +80,14 @@ func loadProfile(named name: String) throws -> Profile {
     }
     if let route = profile.routes.first(where: { Network($0) == nil }) {
         throw LapinError("Invalid config \(url.path): route '\(route)' is not a subnet like 10.20.0.0/16 (put hostnames in 'hosts').")
+    }
+    if let keepAlive = profile.keepAlive {
+        if let interval = keepAlive.intervalMinutes, interval < 1 {
+            throw LapinError("Invalid config \(url.path): keepAlive.intervalMinutes must be at least 1.")
+        }
+        if profile.resolvedKeepAlive == nil {
+            throw LapinError("Invalid config \(url.path): keepAlive needs a 'host' when the profile has no hosts or routes.")
+        }
     }
     return profile
 }
