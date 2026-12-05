@@ -50,6 +50,27 @@ public func spawn(_ path: String, _ arguments: [String], standardInput: Int32? =
     return pid
 }
 
+/// Runs a non-interactive program and returns its stdout, or nil if it couldn't start or failed.
+/// stdin and stderr go to /dev/null, so it never touches the terminal.
+public func runCapturing(_ path: String, _ arguments: [String]) -> String? {
+    let process = Process()
+    process.executableURL = URL(fileURLWithPath: path)
+    process.arguments = arguments
+    let output = Pipe()
+    process.standardOutput = output
+    process.standardInput = FileHandle.nullDevice
+    process.standardError = FileHandle.nullDevice
+    do {
+        try process.run()
+    } catch {
+        return nil
+    }
+    let data = output.fileHandleForReading.readDataToEndOfFile()
+    process.waitUntilExit()
+    guard process.terminationStatus == 0 else { return nil }
+    return String(data: data, encoding: .utf8)
+}
+
 /// Waits for the child and returns its exit code, or 128 + signal number if it was killed.
 public func waitForExit(_ pid: pid_t) -> Int32 {
     var status: Int32 = 0

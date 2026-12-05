@@ -53,6 +53,12 @@ func runDoctor() -> Int32 {
     }
 
     print("VPN tools (default Homebrew paths)")
+    switch homebrewPrefix.source {
+    case .environment: record(.ok("Homebrew prefix: \(homebrewPrefix.path) (from $HOMEBREW_PREFIX)"))
+    case .standardLocation: record(.ok("Homebrew prefix: \(homebrewPrefix.path)"))
+    case .brewCommand: record(.ok("Homebrew prefix: \(homebrewPrefix.path) (from brew --prefix)"))
+    case .fallback: record(.warn("Homebrew not found; assuming \(homebrewPrefix.path) (install from https://brew.sh)"))
+    }
     record(doctorCheckExecutable(at: defaultOpenconnectPath, name: "openconnect"))
     record(doctorCheckExecutable(at: defaultVpnSlicePath, name: "vpn-slice"))
     record(doctorCheckExecutable(at: defaultBundledHipReportPath, name: "hipreport.sh (GlobalProtect)"))

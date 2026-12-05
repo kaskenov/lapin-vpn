@@ -7,6 +7,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Fixed
+
+- Default tool paths follow the Homebrew prefix instead of assuming `/opt/homebrew`: `$HOMEBREW_PREFIX`, then `/opt/homebrew` or `/usr/local` (whichever has `bin/brew`), then `brew --prefix`. Intel Macs and custom prefixes no longer fail with `Not executable: …`. `lapin doctor` prints the prefix it found. Paths set in a profile still win.
+
 ### Changed
 
 - Internal restructuring: the shared code (profiles, keychain, locks, openconnect arguments, doctor checks) is now a `LapinCore` library in `Sources/LapinCore`, and the CLI in `Sources/lapin` is a thin front-end on top of it. The Xcode project is gone; lapin builds with SwiftPM only. No change in behaviour.

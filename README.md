@@ -14,7 +14,7 @@ lapin work            # connect; Ctrl+C disconnects
 
 ## Install
 
-You need macOS, [Homebrew](https://brew.sh), and an administrator account. Apple Silicon with the stock Homebrew prefix is the setup the defaults match. On Intel, or if Homebrew lives somewhere else, set the tool paths in the profile ([see below](#profile-format)).
+You need macOS, [Homebrew](https://brew.sh), and an administrator account. lapin finds `openconnect` and `vpn-slice` under your Homebrew prefix: `$HOMEBREW_PREFIX` if it's set, otherwise `/opt/homebrew` (Apple Silicon) or `/usr/local` (Intel), whichever has `bin/brew`, otherwise what `brew --prefix` says. `lapin doctor` shows the prefix it found. Tool paths set in a profile always win ([see below](#profile-format)).
 
 ```sh
 brew install kaskenov/tap/lapin-vpn
@@ -103,9 +103,9 @@ Run it **without** `sudo`. It asks for your Mac password when it starts `opencon
 | `routes` | yes | Subnets to send through the VPN: IPv4/IPv6 CIDR like `10.20.0.0/16`, or a single IP. Checked when the profile is loaded |
 | `hosts` | yes | Hostnames to resolve with the VPN's DNS. Each one is added to `/etc/hosts` and routed through the VPN. Can be `[]` |
 | `protocol` | no | `openconnect` protocol: `gp` (GlobalProtect, default), `anyconnect`, `nc`, `pulse`, `fortinet`, `f5`, `array` |
-| `openconnectPath` | no | Default `/opt/homebrew/bin/openconnect` |
-| `vpnSlicePath` | no | Default `/opt/homebrew/bin/vpn-slice` |
-| `hipReport` | no | Script that answers GlobalProtect HIP checks (`--csd-wrapper`). For `gp` it defaults to openconnect's `/opt/homebrew/opt/openconnect/libexec/openconnect/hipreport.sh`; `""` turns it off |
+| `openconnectPath` | no | Default `<prefix>/bin/openconnect`, where `<prefix>` is the Homebrew prefix (`/opt/homebrew` on Apple Silicon, `/usr/local` on Intel) |
+| `vpnSlicePath` | no | Default `<prefix>/bin/vpn-slice` |
+| `hipReport` | no | Script that answers GlobalProtect HIP checks (`--csd-wrapper`). For `gp` it defaults to openconnect's `<prefix>/opt/openconnect/libexec/openconnect/hipreport.sh`; `""` turns it off |
 | `reconnect` | no | Default `true`: when the connection drops and openconnect gives up (e.g. `Cookie was rejected by server`), log in again with the saved password. Retries with a growing delay (up to 60s) and stops after 10 failed tries in a row. A connection that fails within its first minute isn't retried |
 | `openconnectArguments` | no | Extra `openconnect` options passed as-is, e.g. `["--reconnect-timeout=600"]` to keep resuming a dropped session for 10 minutes before logging in again |
 | `keepAlive` | no | Keeps the gateway from closing the session as idle (`Idle timeout is 180 minutes` in the openconnect output). `{}` pings the first entry of `hosts` (or the first route's address) once every 5 minutes. Set `host` to pick another address that goes through the VPN, and `intervalMinutes` to change how often: `{"host": "10.20.30.40", "intervalMinutes": 10}` |
@@ -209,7 +209,7 @@ Do not add a `NOPASSWD` sudoers rule for `openconnect`. `openconnect -s` runs an
 | `No saved password for 'x'` | `lapin password x`. If you changed `keychainService`/`keychainAccount`, save the password again. |
 | A dialog says "lapin wants to use your confidential information…" | This is the **login keychain**, not `sudo`. Enter your **Mac login** password and click **Always Allow** on the `lapin` binary you actually run (after Homebrew, usually `/opt/homebrew/bin/lapin`). An upgrade replaces that binary and may ask again. |
 | `sudo: unable to initialize PAM: No such file or directory` | `/etc/pam.d/sudo_local` points at a PAM module that is missing (often `pam_reattach`). Run `brew install pam-reattach` and check `ls /opt/homebrew/lib/pam/pam_reattach.so`, or edit `sudo_local` to only use `pam_tid.so`. |
-| `Not executable: /opt/homebrew/bin/…` | `brew install openconnect vpn-slice`, or set `openconnectPath`/`vpnSlicePath`. |
+| `Not executable: …/bin/openconnect` or `…/bin/vpn-slice` | `brew install openconnect vpn-slice`. `lapin doctor` shows which Homebrew prefix lapin uses; set `openconnectPath`/`vpnSlicePath` if the tools live elsewhere. |
 | `Server asked us to submit HIP report`, then `Cookie was rejected by server` | The gateway wants a HIP report. `gp` profiles send one by default; check that `hipReport` isn't `""` and the script exists. |
 | Login fails, or the gateway wants MFA/SAML | `lapin` only supports username/password login (`--passwd-on-stdin`). |
 | An internal host doesn't resolve | Add its full hostname to `hosts`, then reconnect. |
