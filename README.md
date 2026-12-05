@@ -229,6 +229,10 @@ sudo rm -f /etc/pam.d/sudo_local    # if you enabled Touch ID for sudo and want 
 
 `brew uninstall` removes `lapin`. `openconnect` and `vpn-slice` stay installed until you uninstall them yourself.
 
+## Roadmap
+
+What's planned for the next releases is in [ROADMAP.md](ROADMAP.md).
+
 ## Contributing
 
 Build, test, and release instructions are in [CONTRIBUTING.md](CONTRIBUTING.md).
