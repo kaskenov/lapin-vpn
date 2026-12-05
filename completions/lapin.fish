@@ -7,7 +7,7 @@ end
 function __lapin_needs_profile
     set -l tokens (commandline -opc)
     test (count $tokens) -eq 2
-    and contains -- $tokens[2] connect edit password remove show copy rename
+    and contains -- $tokens[2] connect edit password remove show copy rename status
 end
 
 complete -c lapin -f
@@ -20,6 +20,7 @@ complete -c lapin -n __fish_use_subcommand -a show -d 'Print a profile with defa
 complete -c lapin -n __fish_use_subcommand -a copy -d 'Copy a profile and its saved password'
 complete -c lapin -n __fish_use_subcommand -a rename -d 'Rename a profile and move its saved password'
 complete -c lapin -n __fish_use_subcommand -a list -d 'Show profiles, saved passwords, and connections'
+complete -c lapin -n __fish_use_subcommand -a status -d 'Show tunnel, routes, and hosts of connected profiles'
 complete -c lapin -n __fish_use_subcommand -a doctor -d 'Check tools, sudo, and profiles'
 complete -c lapin -n __fish_use_subcommand -a remove -d 'Delete a profile and its saved password'
 complete -c lapin -n __fish_use_subcommand -a help -d 'Show help'
@@ -30,3 +31,5 @@ complete -c lapin -n __fish_use_subcommand -s v -l version -d 'Show the version'
 
 complete -c lapin -n __lapin_needs_profile -a '(__lapin_profiles)' -d Profile
 complete -c lapin -n '__fish_seen_subcommand_from password' -l stdin -d 'Read the password from stdin'
+complete -c lapin -n '__fish_seen_subcommand_from status' -l verify -d 'Fail unless everything goes through the tunnel'
+complete -c lapin -n '__fish_seen_subcommand_from status' -l json -d 'Machine-readable output'

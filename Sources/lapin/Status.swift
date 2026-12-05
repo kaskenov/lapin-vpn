@@ -1,0 +1,102 @@
+import Foundation
+import LapinCore
+
+/// `lapin status [profile] [--verify] [--json]`.
+func showStatus(named name: String?, verify: Bool, json: Bool) throws -> Int32 {
+    let names: [String]
+    if let name {
+        _ = try loadProfile(named: name)
+        names = [name]
+    } else {
+        names = profileNames().filter(isConnected(named:))
+    }
+    let report = currentStatus(of: names)
+
+    if json {
+        print(try prettyJSON(report))
+    } else if report.profiles.isEmpty {
+        print("No profiles are connected.")
+    } else {
+        for (index, status) in report.profiles.enumerated() {
+            if index > 0 { print("") }
+            printStatus(status)
+        }
+    }
+
+    if let name, report.profiles.first?.connected != true {
+        if !json { fputs("lapin: '\(name)' is not connected.\n", stderr) }
+        return 1
+    }
+    if verify, !report.profiles.allSatisfy(\.verified) {
+        if !json { fputs("lapin: some routes or hosts don't go through their tunnel.\n", stderr) }
+        return 1
+    }
+    return 0
+}
+
+private func printStatus(_ status: ProfileStatus) {
+    guard status.connected else {
+        print("\(status.name)  not connected")
+        return
+    }
+    var header = "\(status.name)  ● connected"
+    if let startedAt = status.startedAt {
+        header += " since \(clockTime(startedAt)) (\(duration(since: startedAt)))"
+    }
+    if let reconnects = status.reconnects, reconnects > 0 {
+        header += ", \(reconnects) reconnect\(reconnects == 1 ? "" : "s")"
+        if let session = status.sessionStartedAt {
+            header += ", this session \(duration(since: session))"
+        }
+    }
+    print(header)
+    if let error = status.error {
+        print("  invalid profile: \(error)")
+        return
+    }
+
+    let label = { (text: String) in text.padding(toLength: 11, withPad: " ", startingAt: 0) }
+    if let interface = status.interface {
+        print("  \(label("interface"))\(interface)\(status.address.map { "  \($0)" } ?? "")")
+    } else {
+        print("  \(label("interface"))not detected yet")
+    }
+
+    var lines: [String] = []
+    for route in status.routes {
+        let target = route.interface.map { "via \($0)" } ?? "no route"
+        lines.append("\(route.ok ? "✓" : "✗") \(route.route)  \(target)")
+    }
+    printSection("routes", lines, label: label)
+
+    lines = []
+    for host in status.hosts {
+        let names = host.names.joined(separator: " ")
+        let target = host.ok ? "" : "  via \(host.interface ?? "no route")"
+        lines.append("\(host.ok ? "✓" : "✗") \(names)  \(host.address)\(target)")
+    }
+    for missing in status.missingHosts {
+        lines.append("✗ \(missing)  not in /etc/hosts")
+    }
+    printSection("hosts", lines, label: label)
+}
+
+private func printSection(_ title: String, _ lines: [String], label: (String) -> String) {
+    for (index, line) in lines.enumerated() {
+        print("  \(label(index == 0 ? title : ""))\(line)")
+    }
+}
+
+private func clockTime(_ date: Date) -> String {
+    let formatter = DateFormatter()
+    formatter.dateFormat = Calendar.current.isDateInToday(date) ? "HH:mm" : "MMM d HH:mm"
+    return formatter.string(from: date)
+}
+
+private func duration(since date: Date) -> String {
+    let minutes = max(0, Int(Date().timeIntervalSince(date) / 60))
+    if minutes < 60 { return "\(minutes)m" }
+    let hours = minutes / 60
+    if hours < 24 { return "\(hours)h \(minutes % 60)m" }
+    return "\(hours / 24)d \(hours % 24)h"
+}

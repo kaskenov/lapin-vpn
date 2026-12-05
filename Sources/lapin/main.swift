@@ -15,6 +15,10 @@ func printUsage() {
       lapin copy <from> <to>        Copy a profile and its saved password
       lapin rename <from> <to>      Rename a profile and move its saved password
       lapin list                    Show all profiles and whether a password is saved
+      lapin status [profile] [--verify] [--json]
+                                    Show tunnel interface, uptime, routes, and hosts of connected
+                                    profiles; --verify fails unless everything goes through the
+                                    tunnel; --json prints machine-readable output
       lapin doctor                  Check dependencies, profiles, and common misconfiguration
       lapin remove <profile>        Delete the profile and its saved password
       lapin help, -h, --help        Show this help
@@ -69,6 +73,9 @@ func run() -> Int32 {
                 throw LapinError("Usage: 'lapin \(command) <from> <to>'.")
             }
             return try copyOrRename(from: profiles[0], to: profiles[1], rename: command == "rename")
+        case "status":
+            let parsed = try parseArguments(commandArguments, flags: ["--verify", "--json"])
+            return try showStatus(named: parsed.singleProfile(), verify: parsed.has("--verify"), json: parsed.has("--json"))
         case "list":
             guard commandArguments.isEmpty else { throw LapinError("'list' takes no arguments.") }
             return listProfiles()

@@ -85,12 +85,13 @@ If the profile has no saved VPN password, lapin asks for it first (hidden input)
 | `lapin copy <from> <to>` | Copy a profile. The copy gets `keychainService` `lapin.<to>` and a copy of the saved password (macOS may ask once for keychain access) |
 | `lapin rename <from> <to>` | Like `copy`, then remove the old profile and its keychain item. Refused while `<from>` is connected |
 | `lapin list` | Show all profiles, whether a password is saved, and which are connected |
+| `lapin status [profile] [--verify] [--json]` | Show the tunnel interface, uptime, reconnects, routes, and `/etc/hosts` entries of connected profiles ([details](#check-the-tunnel)) |
 | `lapin doctor` | Check Homebrew tools, sudo, profiles, keychain passwords, and overlapping routes or hosts |
 | `lapin remove <profile>` | Delete the profile and its saved password (asks first; refused while connected) |
 | `lapin help`, `-h`, `--help` | Show help |
 | `lapin --version`, `-v` | Show the version |
 
-`[profile]` defaults to `default`. The command names (`connect`, `create`, `edit`, `password`, `show`, `copy`, `rename`, `list`, `doctor`, `remove`, `help`) can't be used as profile names.
+`[profile]` defaults to `default`. The command names (`connect`, `create`, `edit`, `password`, `show`, `copy`, `rename`, `list`, `status`, `doctor`, `remove`, `help`) can't be used as profile names.
 
 ## Profile format
 
@@ -131,13 +132,57 @@ List each host **exactly**. `vpn-slice` looks up each name once, when you connec
 
 ## Check the tunnel
 
-While connected, run these in another terminal:
+While connected, run `lapin status` in another terminal:
 
-```sh
-netstat -rn | grep utun          # only your subnets should go through the utun interface
-grep vpn-slice /etc/hosts        # the entries added for your hosts
-curl ifconfig.me                 # should be your normal public IP (traffic not going through the VPN)
+```text
+$ lapin status
+work  ● connected since 09:12 (2h 14m)
+  interface  utun4  192.168.250.17
+  routes     ✓ 10.20.0.0/16  via utun4
+             ✗ 172.16.5.0/24  via en0
+  hosts      ✓ dns0.utun4  10.20.0.2
+             ✓ jira.company.com  10.20.1.5
 ```
+
+For each connected profile (or only the one you name) it shows the tunnel interface and its address, how long lapin has been connected and how often it reconnected, whether each route in the profile goes through the tunnel, and the `/etc/hosts` entries `vpn-slice` added for that tunnel. It doesn't need `sudo`.
+
+- `lapin status --verify` exits with status 1 if a route or host doesn't go through its tunnel, a profile host has no `/etc/hosts` entry, or a named profile isn't connected. Use it in scripts.
+- `lapin status --json` prints the same as JSON ([format below](#status-json)).
+
+`curl ifconfig.me` should still show your normal public IP: traffic outside the profile's routes doesn't go through the VPN.
+
+### Status JSON
+
+```json
+{
+  "schemaVersion": 1,
+  "profiles": [
+    {
+      "name": "work",
+      "connected": true,
+      "error": null,
+      "pid": 4242,
+      "startedAt": "2026-12-05T06:12:03Z",
+      "sessionStartedAt": "2026-12-05T06:12:03Z",
+      "reconnects": 0,
+      "interface": "utun4",
+      "address": "192.168.250.17",
+      "routes": [{ "route": "10.20.0.0/16", "interface": "utun4", "ok": true }],
+      "hosts": [{ "address": "10.20.1.5", "names": ["jira.company.com"], "interface": "utun4", "ok": true }],
+      "missingHosts": [],
+      "verified": true
+    }
+  ]
+}
+```
+
+- Every key is always present. Unknown values are `null`: `interface` while the tunnel is still coming up; `pid`, `startedAt`, `sessionStartedAt`, and `reconnects` for a session started by lapin 0.4 or older, which lapin can't time. In that case the interface is inferred from `/etc/hosts` and the routing table.
+- Without a profile argument, `profiles` lists only connected profiles. With one, it has that profile, with `"connected": false` if it isn't.
+- `routes[].interface` and `hosts[].interface` are the interfaces macOS actually uses for that subnet or address (`null` if no route matches); `ok` means it's the tunnel.
+- `verified` is `true` when the profile is connected and every route, host entry, and profile host goes through the tunnel; it's what `--verify` checks.
+- Dates are ISO 8601 in UTC. Keys may be added in later versions without changing `schemaVersion`; it changes only if existing keys change meaning or go away.
+
+While connected, lapin keeps this information in `~/.config/lapin/.<profile>.state` and deletes the file when it exits. A file left behind by a crash is ignored.
 
 ## Several VPNs at once
 
@@ -148,7 +193,7 @@ lapin work      # terminal 1
 lapin client    # terminal 2
 ```
 
-Each `openconnect` creates its own tunnel interface (`utun4`, `utun5`, …). `vpn-slice` tags its `/etc/hosts` lines with that interface's name and locks the file while writing, so each tunnel adds and removes only its own entries. `lapin list` shows which profiles are connected.
+Each `openconnect` creates its own tunnel interface (`utun4`, `utun5`, …). `vpn-slice` tags its `/etc/hosts` lines with that interface's name and locks the file while writing, so each tunnel adds and removes only its own entries. `lapin list` shows which profiles are connected, and `lapin status` shows each one's tunnel interface.
 
 What lapin checks for you:
 

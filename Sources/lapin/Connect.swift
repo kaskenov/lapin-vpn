@@ -61,7 +61,9 @@ func connect(_ profile: Profile, named name: String) throws -> Int32 {
         guard !password.isEmpty else { throw LapinError("Empty password, not connecting.") }
     }
 
-    let result = try runConnection(profile, password: password, hipReport: hipReport)
+    let recorder = SessionRecorder(name: name, profile: profile)
+    defer { recorder.remove() }
+    let result = try runConnection(profile, password: password, hipReport: hipReport, recorder: recorder)
     if savedPassword == nil, result.hasConnected {
         offerToSave(password, for: profile, named: name)
     }
@@ -85,7 +87,7 @@ private func offerToSave(_ password: String, for profile: Profile, named name: S
 
 /// Runs openconnect until the user stops it or reconnecting gives up. `hasConnected` is true
 /// once any session lasted long enough to count as working.
-private func runConnection(_ profile: Profile, password: String, hipReport: String?) throws -> (exitCode: Int32, hasConnected: Bool) {
+private func runConnection(_ profile: Profile, password: String, hipReport: String?, recorder: SessionRecorder) throws -> (exitCode: Int32, hasConnected: Bool) {
 
     let arguments = openconnectArguments(for: profile, hipReport: hipReport, user: NSUserName())
 
@@ -129,10 +131,17 @@ private func runConnection(_ profile: Profile, password: String, hipReport: Stri
         tunnelKeepAlive.resume()
     }
 
+    // `lapin status` reads the tunnel interface from the state file; watch for it to come up.
+    let interfaceWatch = DispatchSource.makeTimerSource(queue: .global())
+    interfaceWatch.schedule(deadline: .now() + 2, repeating: 2)
+    interfaceWatch.setEventHandler { recorder.detectInterfaceIfNeeded() }
+    interfaceWatch.resume()
+
     var hasConnected = false
     var failedAttempts = 0
     while true {
         let startedAt = Date()
+        recorder.sessionStarting()
         let pid = try startOpenconnect(arguments, password: password)
         state.setPid(pid)
         let status = waitForExit(pid)

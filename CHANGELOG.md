@@ -9,6 +9,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- `lapin status [profile]` shows each connected profile's tunnel interface and address, uptime, reconnects, whether each route goes through the tunnel, and the `/etc/hosts` entries vpn-slice added. `--verify` exits non-zero if anything bypasses the tunnel; `--json` prints machine-readable output with `"schemaVersion": 1` (format in the README). While connected, lapin keeps this in `~/.config/lapin/.<profile>.state`.
 - `lapin show <profile>` prints the profile with every default filled in, so it's clear what lapin will run. `lapin copy <from> <to>` and `lapin rename <from> <to>` copy or rename a profile, set `keychainService` to `lapin.<to>`, and copy or move the saved password. `show`, `copy`, and `rename` can no longer be profile names.
 - JSON Schema for profiles in `schema/profile.schema.json`. `lapin create` writes `"$schema"` into new profiles, so editors complete and check the keys. lapin warns about unknown keys (`unknown key 'keepalive' in work.json`) when connecting, after `lapin edit`, and in `lapin doctor`.
 - `lapin password <profile> --stdin` reads the password from the first line of stdin, for scripts and password managers (`op read … | lapin password work --stdin`).
