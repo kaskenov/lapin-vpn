@@ -44,6 +44,8 @@ function run() {
         try { return JSON.parse(text) } catch (error) { return null }
     }
     // Menu text can't contain '|', which starts the parameters.
+    // Profile lines get refresh=true: SwiftBar disables a line without an action once it updates
+    // the menu in place, and a disabled line doesn't open its submenu.
     const text = (value) => String(value).replace(/\|/g, '¦')
     const quote = (value) => '"' + String(value).replace(/\\/g, '\\\\').replace(/"/g, '\\"') + '"'
     const command = (title, path, args, terminal) =>
@@ -97,13 +99,13 @@ function run() {
     for (const profile of list.profiles) {
         const name = text(profile.name)
         if (profile.error) {
-            lines.push(`${name}: can't be loaded | color=red`)
+            lines.push(`${name}: can't be loaded | color=red refresh=true`)
             lines.push(`--${text(profile.error)}`)
             lines.push('--' + lapinAction('Edit…', ['edit', profile.name], true))
             continue
         }
         if (!profile.connected) {
-            lines.push(name)
+            lines.push(`${name} | refresh=true`)
             lines.push('--' + lapinAction('Connect', ['up', profile.name, '-d'], true))
             continue
         }
@@ -126,7 +128,7 @@ function run() {
             }
         }
         problem = problem || warning
-        lines.push(`${name}: ${detail}` + (warning ? ' | color=orange' : ''))
+        lines.push(`${name}: ${detail} | refresh=true` + (warning ? ' color=orange' : ''))
         if (entry.needsInput === 'otp') {
             lines.push('--' + lapinAction('Enter one-time code…', ['otp', profile.name], true))
         }
