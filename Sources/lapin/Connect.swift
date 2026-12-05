@@ -48,7 +48,44 @@ func connect(_ profile: Profile, named name: String) throws -> Int32 {
     }
 
     // Read the keychain as the current user before escalating to root.
-    let password = try readPassword(for: profile, named: name)
+    // Without a saved password, ask for one and keep it in memory for this run's reconnects.
+    let savedPassword = try readPassword(for: profile)
+    let password: String
+    if let savedPassword {
+        password = savedPassword
+    } else {
+        guard isatty(STDIN_FILENO) == 1 else {
+            throw LapinError("No saved password for '\(name)'. Run 'lapin password \(name)' first.")
+        }
+        password = try promptSecret("VPN password for \(profile.username)@\(profile.host) (not saved): ")
+        guard !password.isEmpty else { throw LapinError("Empty password, not connecting.") }
+    }
+
+    let result = try runConnection(profile, password: password, hipReport: hipReport)
+    if savedPassword == nil, result.hasConnected {
+        offerToSave(password, for: profile, named: name)
+    }
+    return result.exitCode
+}
+
+/// Once a typed password has worked, asks whether to keep it in the keychain.
+private func offerToSave(_ password: String, for profile: Profile, named name: String) {
+    // The connection is over, so Ctrl+C may end lapin again instead of being swallowed.
+    signal(SIGINT, SIG_DFL)
+    print("Save the VPN password for '\(name)' in the keychain? [y/N] ", terminator: "")
+    fflush(stdout)
+    guard let answer = readLine()?.lowercased(), answer == "y" || answer == "yes" else { return }
+    do {
+        try storePassword(password, for: profile)
+        print("Password for '\(name)' saved in the keychain.")
+    } catch {
+        fputs("lapin: \(error)\n", stderr)
+    }
+}
+
+/// Runs openconnect until the user stops it or reconnecting gives up. `hasConnected` is true
+/// once any session lasted long enough to count as working.
+private func runConnection(_ profile: Profile, password: String, hipReport: String?) throws -> (exitCode: Int32, hasConnected: Bool) {
 
     let arguments = openconnectArguments(for: profile, hipReport: hipReport, user: NSUserName())
 
@@ -101,8 +138,6 @@ func connect(_ profile: Profile, named name: String) throws -> Int32 {
         let status = waitForExit(pid)
         state.setPid(0)
 
-        guard profile.resolvedReconnect, !state.isStopped else { return status }
-
         // A session that ended within a minute most likely never worked (wrong password, bad host),
         // so the first attempt isn't retried and repeated quick failures eventually give up.
         let lasted = Date().timeIntervalSince(startedAt) >= 60
@@ -112,13 +147,16 @@ func connect(_ profile: Profile, named name: String) throws -> Int32 {
         } else {
             failedAttempts += 1
         }
+
+        guard profile.resolvedReconnect, !state.isStopped else { return (status, hasConnected) }
+
         guard hasConnected, failedAttempts < 10 else {
             if hasConnected { fputs("lapin: giving up after \(failedAttempts) failed reconnects.\n", stderr) }
-            return status
+            return (status, hasConnected)
         }
 
         let delay = min(5 << min(failedAttempts, 4), 60)
         fputs("lapin: connection lost (openconnect exited with \(status)); reconnecting in \(delay)s. Ctrl+C to stop.\n", stderr)
-        guard state.waitBeforeReconnect(seconds: delay) else { return status }
+        guard state.waitBeforeReconnect(seconds: delay) else { return (status, hasConnected) }
     }
 }

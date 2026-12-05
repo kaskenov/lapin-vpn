@@ -23,10 +23,17 @@ if (( CURRENT == 2 )); then
   return
 fi
 
-if (( CURRENT == 3 )); then
+if (( CURRENT >= 3 )); then
   case $words[2] in
-    connect|edit|password|remove)
-      _wanted profiles expl 'profile' compadd -a profiles
+    connect|edit|remove)
+      (( CURRENT == 3 )) && _wanted profiles expl 'profile' compadd -a profiles
+      ;;
+    password)
+      if [[ $PREFIX == -* ]]; then
+        compadd -- --stdin
+      else
+        _wanted profiles expl 'profile' compadd -a profiles
+      fi
       ;;
   esac
 fi

@@ -157,3 +157,29 @@ struct KeepAliveTests {
         #expect(try profile(routes: [], keepAlive: "{}").resolvedKeepAlive == nil)
     }
 }
+struct ParseArgumentsTests {
+    @Test func passwordStdinFlag() throws {
+        let parsed = try parseArguments(["work", "--stdin"], flags: ["--stdin"])
+        #expect(try parsed.singleProfile() == "work")
+        #expect(parsed.has("--stdin"))
+    }
+
+    @Test func flagBeforeProfile() throws {
+        let parsed = try parseArguments(["--stdin", "-c", "work"], flags: ["--stdin"])
+        #expect(parsed == ParsedArguments(profiles: ["work"], flags: ["--stdin"]))
+    }
+
+    @Test func flagWithoutProfile() throws {
+        let parsed = try parseArguments(["--stdin"], flags: ["--stdin"])
+        #expect(try parsed.singleProfile() == nil)
+        #expect(parsed.has("--stdin"))
+    }
+
+    @Test func rejectsFlagTheCommandDoesNotTake() {
+        #expect(throws: LapinError.self) { try parseArguments(["work", "--stdin"]) }
+    }
+
+    @Test func keepsSeveralProfilesInOrder() throws {
+        #expect(try parseArguments(["work", "client"]).profiles == ["work", "client"])
+    }
+}

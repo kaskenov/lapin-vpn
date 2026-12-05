@@ -10,16 +10,15 @@ public func keychainItem(for profile: Profile) -> [String: Any] {
     ]
 }
 
-public func readPassword(for profile: Profile, named name: String) throws -> String {
+/// The saved password, or nil when the keychain has no item for the profile.
+public func readPassword(for profile: Profile) throws -> String? {
     var query = keychainItem(for: profile)
     query[kSecReturnData as String] = true
     query[kSecMatchLimit as String] = kSecMatchLimitOne
     var result: CFTypeRef?
     let status = SecItemCopyMatching(query as CFDictionary, &result)
+    if status == errSecItemNotFound { return nil }
     guard status == errSecSuccess else {
-        if status == errSecItemNotFound {
-            throw LapinError("No saved password for '\(name)'. Run 'lapin password \(name)' first.")
-        }
         throw LapinError("Keychain read failed: \(keychainMessage(status))")
     }
     guard let data = result as? Data, let password = String(data: data, encoding: .utf8) else {

@@ -41,6 +41,24 @@ func editProfile(named name: String) throws -> Int32 {
     return 0
 }
 
+/// Saves the VPN password typed on the terminal, or the first line of stdin with `--stdin`.
+func savePassword(named name: String, fromStandardInput: Bool) throws -> Int32 {
+    let profile = try loadProfile(named: name)
+    let password: String
+    if fromStandardInput {
+        guard let line = readLine(strippingNewline: true) else {
+            throw LapinError("No password on stdin, nothing saved.")
+        }
+        password = line
+    } else {
+        password = try promptSecret("VPN password for \(profile.username)@\(profile.host): ")
+    }
+    guard !password.isEmpty else { throw LapinError("Empty password, nothing saved.") }
+    try storePassword(password, for: profile)
+    print("Password for '\(name)' saved in the keychain.")
+    return 0
+}
+
 func listProfiles() -> Int32 {
     let names = profileNames()
     guard !names.isEmpty else {

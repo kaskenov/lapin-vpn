@@ -120,34 +120,6 @@ public func profileTemplate(named name: String) -> String {
     """
 }
 
-/// Parses the profile argument of a command: a positional `<name>`, or the undocumented
-/// `--config=<name>` / `--config <name>` / `-c <name>` for scripts. Returns nil if none was given.
-public func profileArgument(from arguments: [String]) throws -> String? {
-    var name: String?
-    func setName(_ value: String) throws {
-        guard name == nil else { throw LapinError("Only one profile can be given. See 'lapin help'.") }
-        name = value
-    }
-
-    var index = 0
-    while index < arguments.count {
-        let argument = arguments[index]
-        if argument.hasPrefix("--config=") {
-            try setName(String(argument.dropFirst("--config=".count)))
-        } else if argument == "--config" || argument == "-c" {
-            index += 1
-            guard index < arguments.count else { throw LapinError("\(argument) requires a profile name.") }
-            try setName(arguments[index])
-        } else if argument.hasPrefix("-") {
-            throw LapinError("Unknown option '\(argument)'. See 'lapin help'.")
-        } else {
-            try setName(argument)
-        }
-        index += 1
-    }
-    return name
-}
-
 /// Names of all `*.json` profiles in the config directory, sorted.
 public func profileNames() -> [String] {
     let files = (try? FileManager.default.contentsOfDirectory(atPath: configDirectory.path)) ?? []

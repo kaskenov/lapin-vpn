@@ -26,3 +26,4 @@ complete -c lapin -n __fish_use_subcommand -s h -l help -d 'Show help'
 complete -c lapin -n __fish_use_subcommand -s v -l version -d 'Show the version'
 
 complete -c lapin -n __lapin_needs_profile -a '(__lapin_profiles)' -d Profile
+complete -c lapin -n '__fish_seen_subcommand_from password' -l stdin -d 'Read the password from stdin'

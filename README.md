@@ -54,6 +54,14 @@ lapin password work
 
 What you type isn't shown. The password is stored in your login keychain.
 
+To save it from a script or a password manager, pipe it in with `--stdin`. lapin reads the first line and strips the trailing newline:
+
+```sh
+op read op://Work/VPN/password | lapin password work --stdin
+```
+
+You can also skip this step. When no password is saved, `lapin work` asks for it, uses it for this run only (including reconnects), and once the connection has worked, offers to save it in the keychain.
+
 ### Connect
 
 ```sh
@@ -61,6 +69,8 @@ lapin work
 ```
 
 Run it **without** `sudo`. It asks for your Mac password when it starts `openconnect` (or for Touch ID, [below](#touch-id-for-sudo)). Leave the terminal open while you need the VPN, and press **Ctrl+C** to disconnect.
+
+If the profile has no saved VPN password, lapin asks for it first (hidden input). After a connection that lasted, it asks once on exit: `Save the VPN password for 'work' in the keychain? [y/N]`. Answer `n` (or just press Enter) to never store it. Without a terminal (stdin is a pipe or a file), lapin doesn't ask and fails with `No saved password`.
 
 ## Commands
 
@@ -70,7 +80,7 @@ Run it **without** `sudo`. It asks for your Mac password when it starts `opencon
 | `lapin connect [profile]` | Connect using `~/.config/lapin/<profile>.json`; Ctrl+C disconnects |
 | `lapin create [profile]` | Create a profile from the template and open it in the editor |
 | `lapin edit [profile]` | Open an existing profile in the editor |
-| `lapin password [profile]` | Save the profile's VPN password in the keychain |
+| `lapin password [profile] [--stdin]` | Save the profile's VPN password in the keychain. `--stdin` reads it from the first line of stdin instead of the terminal |
 | `lapin list` | Show all profiles, whether a password is saved, and which are connected |
 | `lapin doctor` | Check Homebrew tools, sudo, profiles, keychain passwords, and overlapping routes or hosts |
 | `lapin remove <profile>` | Delete the profile and its saved password (asks first; refused while connected) |
@@ -206,7 +216,7 @@ Do not add a `NOPASSWD` sudoers rule for `openconnect`. `openconnect -s` runs an
 | --- | --- |
 | `run without sudo` | Run `lapin …` without `sudo`. It calls `sudo` itself. |
 | `Profile 'x' not found` | `lapin create x`, or check `lapin list`. |
-| `No saved password for 'x'` | `lapin password x`. If you changed `keychainService`/`keychainAccount`, save the password again. |
+| `No saved password for 'x'` | Only shown without a terminal; in a terminal lapin asks for the password. Run `lapin password x` (or `… \| lapin password x --stdin`). If you changed `keychainService`/`keychainAccount`, save the password again. |
 | A dialog says "lapin wants to use your confidential information…" | This is the **login keychain**, not `sudo`. Enter your **Mac login** password and click **Always Allow** on the `lapin` binary you actually run (after Homebrew, usually `/opt/homebrew/bin/lapin`). An upgrade replaces that binary and may ask again. |
 | `sudo: unable to initialize PAM: No such file or directory` | `/etc/pam.d/sudo_local` points at a PAM module that is missing (often `pam_reattach`). Run `brew install pam-reattach` and check `ls /opt/homebrew/lib/pam/pam_reattach.so`, or edit `sudo_local` to only use `pam_tid.so`. |
 | `Not executable: …/bin/openconnect` or `…/bin/vpn-slice` | `brew install openconnect vpn-slice`. `lapin doctor` shows which Homebrew prefix lapin uses; set `openconnectPath`/`vpnSlicePath` if the tools live elsewhere. |

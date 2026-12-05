@@ -21,13 +21,17 @@ _lapin() {
         return 0
     fi
 
-    if [ "$COMP_CWORD" -eq 2 ]; then
-        case "${COMP_WORDS[1]}" in
-            connect|edit|password|remove)
-                COMPREPLY=( $(compgen -W "$(_lapin_profiles)" -- "$cur") )
-                ;;
-        esac
-    fi
+    case "${COMP_WORDS[1]}" in
+        connect|edit|remove)
+            [ "$COMP_CWORD" -eq 2 ] && COMPREPLY=( $(compgen -W "$(_lapin_profiles)" -- "$cur") )
+            ;;
+        password)
+            case "$cur" in
+                -*) COMPREPLY=( $(compgen -W "--stdin" -- "$cur") ) ;;
+                *) COMPREPLY=( $(compgen -W "$(_lapin_profiles)" -- "$cur") ) ;;
+            esac
+            ;;
+    esac
     return 0
 }
 

@@ -8,7 +8,9 @@ func printUsage() {
       lapin connect [profile]       Connect using ~/.config/lapin/<profile>.json; Ctrl+C disconnects
       lapin create [profile]        Create a profile from a template and open it in $EDITOR (nano if unset)
       lapin edit [profile]          Open an existing profile in $EDITOR
-      lapin password [profile]      Save the profile's VPN password in the keychain
+      lapin password [profile] [--stdin]
+                                    Save the profile's VPN password in the keychain;
+                                    --stdin reads it from the first line of stdin
       lapin list                    Show all profiles and whether a password is saved
       lapin doctor                  Check dependencies, profiles, and common misconfiguration
       lapin remove <profile>        Delete the profile and its saved password
@@ -20,7 +22,7 @@ func printUsage() {
 
     Getting started:
       lapin create work             # fill in host, username, routes, hosts
-      lapin password work
+      lapin password work           # or skip this: lapin asks when it connects
       lapin work
     """)
 }
@@ -51,13 +53,8 @@ func run() -> Int32 {
         case "edit":
             return try editProfile(named: profileArgument(from: commandArguments) ?? "default")
         case "password":
-            let name = try profileArgument(from: commandArguments) ?? "default"
-            let profile = try loadProfile(named: name)
-            let password = try promptSecret("VPN password for \(profile.username)@\(profile.host): ")
-            guard !password.isEmpty else { throw LapinError("Empty password, nothing saved.") }
-            try storePassword(password, for: profile)
-            print("Password for '\(name)' saved in the keychain.")
-            return 0
+            let parsed = try parseArguments(commandArguments, flags: ["--stdin"])
+            return try savePassword(named: parsed.singleProfile() ?? "default", fromStandardInput: parsed.has("--stdin"))
         case "list":
             guard commandArguments.isEmpty else { throw LapinError("'list' takes no arguments.") }
             return listProfiles()

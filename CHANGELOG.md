@@ -7,6 +7,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+
+- `lapin password <profile> --stdin` reads the password from the first line of stdin, for scripts and password managers (`op read … | lapin password work --stdin`).
+- When no password is saved, `lapin <profile>` asks for it in the terminal and uses it for this run (reconnects included). After a connection that lasted, it offers once to save it in the keychain. Without a terminal it still fails with `No saved password`.
+
 ### Fixed
 
 - Default tool paths follow the Homebrew prefix instead of assuming `/opt/homebrew`: `$HOMEBREW_PREFIX`, then `/opt/homebrew` or `/usr/local` (whichever has `bin/brew`), then `brew --prefix`. Intel Macs and custom prefixes no longer fail with `Not executable: …`. `lapin doctor` prints the prefix it found. Paths set in a profile still win.
