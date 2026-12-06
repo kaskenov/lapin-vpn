@@ -7,6 +7,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.9.1] - 2026-12-06
+
+### Fixed
+
+- `lapin up -d` never exited for profiles with only `domains` (empty `routes` / `hosts`): the tunnel interface wasn't detected, so the foreground process kept waiting. Detection now uses lapin's `/etc/resolver` files. `lapin status` also falls back to that when the state file has no interface yet.
+
 ## [0.9.0] - 2026-12-06
 
 ### Changed
