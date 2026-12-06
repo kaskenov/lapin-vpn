@@ -190,9 +190,13 @@ struct ProfileStatusTests {
     }
 
     @Test func interfaceNotDetectedYet() throws {
-        let profile = try profile(routes: [#""10.20.0.0/16""#], hosts: [])
+        // No matching routes/hosts and no resolver signal → still unknown.
+        let profile = try profile(routes: [#""10.99.0.0/16""#], hosts: [])
         let state = SessionState(pid: 7, startedAt: Date(), sessionStartedAt: Date(), interface: nil)
-        let status = profileStatus(named: "work", profile: profile, state: state, routes: routes, hosts: hosts)
+        let status = profileStatus(
+            named: "work", profile: profile, state: state, routes: routes, hosts: hosts,
+            interfaceExists: { _ in true }, interfaceAddress: { _ in nil }
+        )
         #expect(status.interface == nil)
         #expect(!status.verified)
     }
@@ -211,6 +215,38 @@ struct ProfileStatusTests {
         let profile = try profile(routes: [#""10.20.0.0/16""#], hosts: [])
         #expect(detectTunnelInterface(for: profile, routes: routes, hosts: hosts, candidates: ["utun5"]) == "utun5")
         #expect(detectTunnelInterface(for: profile, routes: routes, hosts: hosts, candidates: ["utun9"]) == nil)
+    }
+
+    @Test func domainsOnlyProfilesUseResolverFiles() throws {
+        let profile = try decodeProfile(#""domains": ["corp.com"], "routes": [], "hosts": []"#)
+        #expect(
+            detectTunnelInterface(
+                for: profile, named: "work", routes: [], hosts: [], candidates: ["utun5"],
+                resolverFile: { domain in
+                    domain == "corp.com"
+                        ? .lapin(ResolverFile(domain: domain, profile: "work", interface: "utun5", nameservers: ["10.0.0.2"]))
+                        : .missing
+                }
+            ) == "utun5"
+        )
+        #expect(
+            detectTunnelInterface(
+                for: profile, named: "work", routes: [], hosts: [], candidates: ["utun9"],
+                resolverFile: { _ in
+                    .lapin(ResolverFile(domain: "corp.com", profile: "work", interface: "utun5", nameservers: ["10.0.0.2"]))
+                }
+            ) == nil
+        )
+    }
+
+    @Test func nilInterfaceInStateStillFallsBackToDetection() throws {
+        let profile = try profile(routes: [#""10.20.0.0/16""#], hosts: [])
+        let state = SessionState(pid: 7, startedAt: Date(), sessionStartedAt: Date(), interface: nil)
+        let status = profileStatus(
+            named: "work", profile: profile, state: state, routes: routes, hosts: hosts,
+            interfaceExists: { _ in true }, interfaceAddress: { _ in nil }
+        )
+        #expect(status.interface == "utun5")
     }
 
     @Test func jsonHasSchemaVersionAndNulls() throws {

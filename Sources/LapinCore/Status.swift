@@ -165,8 +165,10 @@ public func profileStatus(
     status.background = state.map { $0.background ?? false }
     status.needsInput = FileManager.default.fileExists(atPath: otpSocketURL(named: name).path) ? "otp" : nil
 
-    let interface = state.map { $0.interface.flatMap { interfaceExists($0) ? $0 : nil } }
-        ?? detectTunnelInterface(for: profile, routes: routes, hosts: hosts, candidates: nil)
+    // A state file with `interface: null` must still fall through to detection (Optional.some(nil)
+    // would otherwise stop the `??` chain).
+    let interface = state.flatMap(\.interface).flatMap { interfaceExists($0) ? $0 : nil }
+        ?? detectTunnelInterface(for: profile, named: name, routes: routes, hosts: hosts, candidates: nil)
     status.interface = interface
     status.address = interface.flatMap(interfaceAddress)
 

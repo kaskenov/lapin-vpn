@@ -43,7 +43,7 @@ public func findStaleHostsEntries() -> (hosts: String, stale: [StaleHostsEntry])
         let state = readSessionState(named: name)
         var interface = state?.interface
         if state == nil, let profile = try? loadProfile(named: name) {
-            interface = detectTunnelInterface(for: profile, routes: routes, hosts: entries, candidates: nil)
+            interface = detectTunnelInterface(for: profile, named: name, routes: routes, hosts: entries, candidates: nil)
         }
         if let interface { lapinInterfaces.insert(interface) } else { allKnown = false }
     }

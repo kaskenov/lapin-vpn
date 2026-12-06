@@ -86,7 +86,8 @@ public final class SessionRecorder {
         let candidates = tunnelInterfaces().subtracting(baseline)
         guard !candidates.isEmpty else { return }
         guard let interface = detectTunnelInterface(
-            for: profile, routes: readRoutingTable(), hosts: vpnSliceEntries(inHosts: readHostsFile()), candidates: candidates
+            for: profile, named: name, routes: readRoutingTable(), hosts: vpnSliceEntries(inHosts: readHostsFile()),
+            candidates: candidates
         ) else { return }
         let isNew = lock.withLock { () -> Bool in
             guard state.interface == nil else { return false }
@@ -107,9 +108,17 @@ public final class SessionRecorder {
 }
 
 /// The utun interface that carries the profile: the one vpn-slice tagged the profile's hosts with in
-/// `/etc/hosts`, else the one the profile's first matching route goes through. In exclude mode, the
-/// default route on a new utun. With `candidates`, only those interfaces count.
-public func detectTunnelInterface(for profile: Profile, routes: [RouteEntry], hosts: [HostsEntry], candidates: Set<String>?) -> String? {
+/// `/etc/hosts`, else the one the profile's first matching route goes through, else the interface
+/// named in lapin's `/etc/resolver` files for this profile (domains-only profiles). In exclude mode,
+/// the default route on a new utun. With `candidates`, only those interfaces count.
+public func detectTunnelInterface(
+    for profile: Profile,
+    named name: String? = nil,
+    routes: [RouteEntry],
+    hosts: [HostsEntry],
+    candidates: Set<String>?,
+    resolverFile: (String) -> ResolverFileState = { resolverFileState(for: $0) }
+) -> String? {
     func allowed(_ interface: String) -> Bool {
         interface.hasPrefix("utun") && (candidates?.contains(interface) ?? true)
     }
@@ -132,6 +141,15 @@ public func detectTunnelInterface(for profile: Profile, routes: [RouteEntry], ho
         for subnet in profile.routes.compactMap(Network.init) {
             if let entry = route(for: subnet, in: routes), allowed(entry.interface) {
                 return entry.interface
+            }
+        }
+        // Domains-only profiles have no hosts/routes for vpn-slice to tag; the resolver file
+        // records TUNDEV when __vpnc-script runs.
+        if let name {
+            for domain in profile.resolvedVpnDnsDomains + profile.resolvedMacDnsDomains {
+                if case .lapin(let file) = resolverFile(domain), file.profile == name, allowed(file.interface) {
+                    return file.interface
+                }
             }
         }
         return nil
