@@ -2,7 +2,7 @@ import Foundation
 
 /// A VPN profile loaded from `~/.config/lapin/<profile>.json`.
 public struct Profile: Decodable {
-    public let host: String
+    public let gateway: String
     public let username: String
     /// Keychain item for the password; optional when `passwordCommand` is set.
     public let keychainAccount: String?
@@ -28,7 +28,7 @@ public struct Profile: Decodable {
     public let mfa: String?
     /// After wake or a network change, log in again if the tunnel doesn't recover by itself.
     public let reconnectOnNetworkChange: Bool?
-    /// Passed to openconnect as-is, before the host.
+    /// Passed to openconnect as-is, before the gateway.
     public let openconnectArguments: [String]?
     /// Periodic ping through the tunnel so the gateway's idle timeout doesn't end the session.
     public let keepAlive: KeepAlive?
@@ -54,7 +54,7 @@ public struct Profile: Decodable {
     }
 
     public enum CodingKeys: String, CodingKey, CaseIterable {
-        case host, username, keychainAccount, keychainService, routes, hosts
+        case gateway, username, keychainAccount, keychainService, routes, hosts
         case `protocol`, openconnectPath, vpnSlicePath, hipReport, reconnect, openconnectArguments, keepAlive
         case certificate, certificateKey, passwordCommand, notifications, onConnect, onDisconnect
         case reconnectOnNetworkChange, mfa, domains, domainsExclude
@@ -200,9 +200,9 @@ public func validateProfile(_ data: Data, file url: URL) throws -> (profile: Pro
         }
     }
     var warnings = unknownProfileKeys(in: data).map { "unknown key '\($0)' in \(url.lastPathComponent)" }
-    if let matched = domain(containing: profile.host, in: profile.resolvedDomains),
-       domain(containing: profile.host, in: profile.resolvedDomainsExclude) == nil {
-        warnings.append("the gateway \(profile.host) is under domain \(matched), so while connected it's looked up through the VPN's DNS too; add it to domainsExclude to keep the Mac's DNS")
+    if let matched = domain(containing: profile.gateway, in: profile.resolvedDomains),
+       domain(containing: profile.gateway, in: profile.resolvedDomainsExclude) == nil {
+        warnings.append("the gateway \(profile.gateway) is under domain \(matched), so while connected it's looked up through the VPN's DNS too; add it to domainsExclude to keep the Mac's DNS")
     }
     return (profile, warnings)
 }
@@ -238,7 +238,7 @@ public func profileTemplate(named name: String) -> String {
     """
     {
       "$schema": "\(profileSchemaURL)",
-      "host": "vpn.example.com",
+      "gateway": "vpn.example.com",
       "username": "your.name",
       "keychainService": "\(defaultKeychainService(named: name))",
       "keychainAccount": "your.name",

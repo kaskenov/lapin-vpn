@@ -150,7 +150,7 @@ struct ProfileStatusTests {
     func profile(routes: [String], hosts: [String]) throws -> Profile {
         let json = """
         {
-          "host": "vpn.example.com", "username": "user",
+          "gateway": "vpn.example.com", "username": "user",
           "keychainService": "lapin.test", "keychainAccount": "user",
           "routes": [\(routes.joined(separator: ","))], "hosts": [\(hosts.joined(separator: ","))]
         }

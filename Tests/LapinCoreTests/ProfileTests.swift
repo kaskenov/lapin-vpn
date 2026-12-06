@@ -61,7 +61,7 @@ struct LoadProfileTests {
 
         let json = """
         {
-          "host": "vpn.example.com",
+          "gateway": "vpn.example.com",
           "username": "user",
           "keychainService": "lapin.test",
           "keychainAccount": "user",
@@ -82,7 +82,7 @@ struct LoadProfileTests {
 
         let json = """
         {
-          "host": "vpn.example.com",
+          "gateway": "vpn.example.com",
           "username": "user",
           "keychainService": "lapin.test",
           "keychainAccount": "user",
@@ -92,7 +92,7 @@ struct LoadProfileTests {
         """
         try Data(json.utf8).write(to: url)
         let profile = try loadProfile(named: profileName)
-        #expect(profile.host == "vpn.example.com")
+        #expect(profile.gateway == "vpn.example.com")
         #expect(profile.routes == ["10.0.0.0/8"])
     }
 
@@ -104,7 +104,7 @@ struct LoadProfileTests {
 
         let json = """
         {
-          "host": "vpn.example.com",
+          "gateway": "vpn.example.com",
           "username": "user",
           "keychainService": "lapin.test",
           "keychainAccount": "user",
@@ -125,7 +125,7 @@ struct KeepAliveTests {
         let hostsJSON = hosts.map { "\"\($0)\"" }.joined(separator: ",")
         let json = """
         {
-          "host": "vpn.example.com", "username": "user",
+          "gateway": "vpn.example.com", "username": "user",
           "keychainService": "lapin.test", "keychainAccount": "user",
           "routes": [\(routesJSON)], "hosts": [\(hostsJSON)]\(keepAliveField)
         }

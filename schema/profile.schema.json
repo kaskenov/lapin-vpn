@@ -4,22 +4,30 @@
   "title": "lapin profile",
   "description": "A lapin VPN profile: ~/.config/lapin/<profile>.json. See https://github.com/kaskenov/lapin-vpn#profile-format",
   "type": "object",
-  "required": ["host", "username", "routes", "hosts"],
+  "required": [
+    "gateway",
+    "username",
+    "routes",
+    "hosts"
+  ],
   "anyOf": [
-    { "required": ["keychainService", "keychainAccount"] },
-    { "required": ["passwordCommand"] }
+    {
+      "required": [
+        "keychainService",
+        "keychainAccount"
+      ]
+    },
+    {
+      "required": [
+        "passwordCommand"
+      ]
+    }
   ],
   "additionalProperties": false,
   "properties": {
     "$schema": {
       "description": "URL of this schema, so editors can complete and check the profile.",
       "type": "string"
-    },
-    "host": {
-      "description": "VPN gateway address.",
-      "type": "string",
-      "minLength": 1,
-      "examples": ["vpn.company.com"]
     },
     "username": {
       "description": "VPN login.",
@@ -30,7 +38,9 @@
       "description": "Keychain item service name. Keep it unique per profile; the template uses lapin.<profile>. Optional when passwordCommand is set.",
       "type": "string",
       "minLength": 1,
-      "examples": ["lapin.work"]
+      "examples": [
+        "lapin.work"
+      ]
     },
     "keychainAccount": {
       "description": "Keychain item account name, usually your username. Optional when passwordCommand is set.",
@@ -40,12 +50,22 @@
     "routes": {
       "description": "Subnets to send through the VPN: IPv4/IPv6 CIDR like 10.20.0.0/16, or a single IP. Hostnames go in 'hosts'.",
       "type": "array",
-      "items": { "type": "string", "examples": ["10.20.0.0/16"] }
+      "items": {
+        "type": "string",
+        "examples": [
+          "10.20.0.0/16"
+        ]
+      }
     },
     "hosts": {
       "description": "Exact hostnames to resolve with the VPN's DNS when connecting. Each is added to /etc/hosts and routed through the VPN. No wildcards. Can be [].",
       "type": "array",
-      "items": { "type": "string", "examples": ["jira.company.com"] }
+      "items": {
+        "type": "string",
+        "examples": [
+          "jira.company.com"
+        ]
+      }
     },
     "domains": {
       "description": "Domains looked up through the VPN's DNS servers while connected, including every name under them (company.com covers jira.company.com). lapin writes /etc/resolver/<domain> on connect and removes it on disconnect. The addresses the names resolve to still need to be in routes.",
@@ -54,7 +74,10 @@
       "items": {
         "type": "string",
         "pattern": "^[A-Za-z0-9_]([A-Za-z0-9_-]*[A-Za-z0-9_])?(\\.[A-Za-z0-9_]([A-Za-z0-9_-]*[A-Za-z0-9_])?)*\\.?$",
-        "examples": ["company.com", "corp.internal"]
+        "examples": [
+          "company.com",
+          "corp.internal"
+        ]
       }
     },
     "domainsExclude": {
@@ -64,14 +87,24 @@
       "items": {
         "type": "string",
         "pattern": "^[A-Za-z0-9_]([A-Za-z0-9_-]*[A-Za-z0-9_])?(\\.[A-Za-z0-9_]([A-Za-z0-9_-]*[A-Za-z0-9_])?)*\\.?$",
-        "examples": ["vpn.company.com"]
+        "examples": [
+          "vpn.company.com"
+        ]
       }
     },
     "protocol": {
       "description": "openconnect protocol.",
       "type": "string",
       "default": "gp",
-      "enum": ["gp", "anyconnect", "nc", "pulse", "fortinet", "f5", "array"]
+      "enum": [
+        "gp",
+        "anyconnect",
+        "nc",
+        "pulse",
+        "fortinet",
+        "f5",
+        "array"
+      ]
     },
     "openconnectPath": {
       "description": "Path to openconnect. Default: <Homebrew prefix>/bin/openconnect.",
@@ -95,7 +128,9 @@
     },
     "mfa": {
       "description": "\"prompt\": when the server asks for a one-time code after the password, ask for it on the terminal (hidden input) and send it to openconnect. The code is never stored. Reconnects wait for Enter, since each login needs a new code.",
-      "enum": ["prompt"]
+      "enum": [
+        "prompt"
+      ]
     },
     "reconnectOnNetworkChange": {
       "description": "After wake from sleep or a change of network, give openconnect 15 seconds to resume, pinging keepAlive.host (or the first entry of 'hosts'). If that host doesn't answer, log in again right away instead of waiting for openconnect to give up. Needs reconnect and a host to ping.",
@@ -105,27 +140,40 @@
     "openconnectArguments": {
       "description": "Extra openconnect options passed as-is, before the host.",
       "type": "array",
-      "items": { "type": "string" },
+      "items": {
+        "type": "string"
+      },
       "default": [],
-      "examples": [["--reconnect-timeout=600"]]
+      "examples": [
+        [
+          "--reconnect-timeout=600"
+        ]
+      ]
     },
     "passwordCommand": {
       "description": "Shell command that prints the VPN password, e.g. 'op read op://Work/VPN/password'. Run with /bin/sh -c as you (not root) before every login; the first line of its output is the password. The keychain isn't used.",
       "type": "string",
       "minLength": 1,
-      "examples": ["op read op://Work/VPN/password", "pass show work/vpn"]
+      "examples": [
+        "op read op://Work/VPN/password",
+        "pass show work/vpn"
+      ]
     },
     "onConnect": {
       "description": "Command run as you (never as root) with /bin/sh -c once the tunnel is up, and again after each reconnect. Gets LAPIN_PROFILE, LAPIN_INTERFACE, and LAPIN_EVENT (connect or reconnect). A leading ~ is expanded. Stopped after 30 seconds; a failure only prints a warning.",
       "type": "string",
       "minLength": 1,
-      "examples": ["~/bin/work-up.sh"]
+      "examples": [
+        "~/bin/work-up.sh"
+      ]
     },
     "onDisconnect": {
       "description": "Command run as you with /bin/sh -c after openconnect exits, before lapin exits or reconnects; only for sessions whose tunnel came up. LAPIN_EVENT is disconnect. Stopped after 30 seconds.",
       "type": "string",
       "minLength": 1,
-      "examples": ["~/bin/work-down.sh"]
+      "examples": [
+        "~/bin/work-down.sh"
+      ]
     },
     "notifications": {
       "description": "Show a macOS notification when the connection drops, when a reconnect succeeds, and when lapin gives up reconnecting. Not on the first connect or on Ctrl+C.",
@@ -136,13 +184,17 @@
       "description": "Client certificate file (PEM or PKCS#12), passed to openconnect as --certificate. ~ is expanded. Keep it chmod 600; the key must not be passphrase-protected.",
       "type": "string",
       "minLength": 1,
-      "examples": ["~/.config/lapin/work-cert.pem"]
+      "examples": [
+        "~/.config/lapin/work-cert.pem"
+      ]
     },
     "certificateKey": {
       "description": "Private key file for 'certificate' when the key isn't inside it, passed as --sslkey. ~ is expanded. Keep it chmod 600.",
       "type": "string",
       "minLength": 1,
-      "examples": ["~/.config/lapin/work-key.pem"]
+      "examples": [
+        "~/.config/lapin/work-key.pem"
+      ]
     },
     "keepAlive": {
       "description": "Ping a host through the tunnel periodically so the gateway doesn't close the session as idle. {} pings the first entry of 'hosts' (or the first route's address) every 5 minutes.",
@@ -161,6 +213,14 @@
           "default": 5
         }
       }
+    },
+    "gateway": {
+      "description": "VPN gateway address.",
+      "type": "string",
+      "minLength": 1,
+      "examples": [
+        "vpn.company.com"
+      ]
     }
   }
 }

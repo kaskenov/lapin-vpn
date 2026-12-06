@@ -106,7 +106,7 @@ func savePassword(named name: String, fromStandardInput: Bool) throws -> Int32 {
         password = line
     } else {
         try requireInteractive(for: "password", "No terminal to ask for the password; use 'lapin password \(name) --stdin'.")
-        password = try promptSecret("VPN password for \(profile.username)@\(profile.host): ")
+        password = try promptSecret("VPN password for \(profile.username)@\(profile.gateway): ")
     }
     guard !password.isEmpty else { throw LapinError("Empty password, nothing saved.") }
     try storePassword(password, for: profile)
@@ -128,7 +128,7 @@ func listProfiles(json: Bool) throws -> Int32 {
     for name in names {
         let padded = name.padding(toLength: width, withPad: " ", startingAt: 0)
         let entry = profileListEntry(named: name)
-        guard let host = entry.host, let password = entry.password else {
+        guard let host = entry.gateway, let password = entry.password else {
             print("  \(padded)  invalid: \(entry.error ?? "unknown error")")
             continue
         }

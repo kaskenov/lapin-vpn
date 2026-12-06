@@ -8,7 +8,7 @@ public enum ProfileValueKind: Equatable {
 /// The kind of a top-level key; nil for `keepAlive`, which is set through `keepAlive.<key>`.
 public func valueKind(of key: Profile.CodingKeys) -> ProfileValueKind? {
     switch key {
-    case .host, .username, .keychainAccount, .keychainService, .protocol, .openconnectPath, .vpnSlicePath,
+    case .gateway, .username, .keychainAccount, .keychainService, .protocol, .openconnectPath, .vpnSlicePath,
          .hipReport, .passwordCommand, .onConnect, .onDisconnect, .certificate, .certificateKey, .mfa:
         return .string
     case .reconnect, .notifications, .reconnectOnNetworkChange:

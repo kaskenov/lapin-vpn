@@ -123,7 +123,7 @@ Scripts and front-ends: `--json` on `list`, `show`, `status`, and `doctor` print
 ```json
 {
   "$schema": "https://raw.githubusercontent.com/kaskenov/lapin-vpn/main/schema/profile.schema.json",
-  "host": "vpn.company.com",
+  "gateway": "vpn.company.com",
   "username": "your.name",
   "keychainService": "lapin.work",
   "keychainAccount": "your.name",
@@ -135,7 +135,7 @@ Scripts and front-ends: `--json` on `list`, `show`, `status`, and `doctor` print
 | Key | Required | Description |
 | --- | --- | --- |
 | `$schema` | no | URL of the [profile JSON Schema](schema/profile.schema.json). `lapin create` adds it, so editors such as VS Code, Cursor, and Zed complete the keys, show their descriptions, and flag typos. lapin itself ignores it |
-| `host` | yes | VPN gateway address |
+| `gateway` | yes | VPN gateway address |
 | `username` | yes | VPN login |
 | `keychainService` | yes, unless `passwordCommand` is set | Keychain item service name. Keep it unique per profile (the template uses `lapin.<profile>`) |
 | `keychainAccount` | yes, unless `passwordCommand` is set | Keychain item account name, usually your username |

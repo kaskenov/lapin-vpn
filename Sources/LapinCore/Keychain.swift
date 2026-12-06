@@ -40,7 +40,7 @@ public func storePassword(_ password: String, for profile: Profile) throws {
     if status == errSecItemNotFound {
         var item = match
         item[kSecValueData as String] = data
-        item[kSecAttrLabel as String] = "lapin: \(profile.host)"
+        item[kSecAttrLabel as String] = "lapin: \(profile.gateway)"
         status = SecItemAdd(item as CFDictionary, nil)
     }
     guard status == errSecSuccess else {

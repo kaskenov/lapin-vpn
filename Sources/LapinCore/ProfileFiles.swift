@@ -9,7 +9,7 @@ public struct ResolvedProfile: Encodable {
     public init(_ profile: Profile) { self.profile = profile }
 
     private enum Keys: String, CodingKey {
-        case host, username, keychainService, keychainAccount, routes, hosts, domains, domainsExclude
+        case gateway, username, keychainService, keychainAccount, routes, hosts, domains, domainsExclude
         case `protocol`, openconnectPath, vpnSlicePath, hipReport, reconnect, openconnectArguments, keepAlive
         case certificate, certificateKey, passwordCommand, notifications, onConnect, onDisconnect
         case reconnectOnNetworkChange, mfa
@@ -22,7 +22,7 @@ public struct ResolvedProfile: Encodable {
 
     public func encode(to encoder: Encoder) throws {
         var container = encoder.container(keyedBy: Keys.self)
-        try container.encode(profile.host, forKey: .host)
+        try container.encode(profile.gateway, forKey: .gateway)
         try container.encode(profile.username, forKey: .username)
         try container.encode(profile.keychainService, forKey: .keychainService)
         try container.encode(profile.keychainAccount, forKey: .keychainAccount)

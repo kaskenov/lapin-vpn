@@ -318,7 +318,7 @@ func initialPassword(for profile: Profile, named name: String) throws -> (passwo
         return (saved, false)
     }
     try requireInteractive(for: "password", "No saved password for '\(name)'. Run 'lapin password \(name)' first.")
-    let password = try promptSecret("VPN password for \(profile.username)@\(profile.host) (not saved): ")
+    let password = try promptSecret("VPN password for \(profile.username)@\(profile.gateway) (not saved): ")
     guard !password.isEmpty else { throw LapinError("Empty password, not connecting.") }
     return (password, true)
 }

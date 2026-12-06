@@ -54,7 +54,7 @@ struct UnknownKeyTests {
         let json = #"""
         {
           "$schema": "https://example.com/schema.json",
-          "host": "vpn.example.com", "username": "user",
+          "gateway": "vpn.example.com", "username": "user",
           "keychainService": "lapin.test", "keychainAccount": "user",
           "routes": [], "hosts": [],
           "keepalive": {}, "keepAlive": { "interval": 3 }

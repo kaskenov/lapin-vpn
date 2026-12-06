@@ -6,7 +6,7 @@ struct KeychainServiceRewriteTests {
     @Test func replacesOnlyTheValueAndKeepsFormatting() throws {
         let text = """
         {
-          "host": "vpn.example.com",
+          "gateway": "vpn.example.com",
           "keychainService" :  "lapin.work",
           "keychainAccount": "me"
         }
@@ -17,8 +17,8 @@ struct KeychainServiceRewriteTests {
     }
 
     @Test func handlesEscapedQuotesInOldValue() throws {
-        let text = #"{"keychainService": "odd \"name\"", "host": "h"}"#
-        #expect(try settingKeychainService("lapin.new", in: text) == #"{"keychainService": "lapin.new", "host": "h"}"#)
+        let text = #"{"keychainService": "odd \"name\"", "gateway": "h"}"#
+        #expect(try settingKeychainService("lapin.new", in: text) == #"{"keychainService": "lapin.new", "gateway": "h"}"#)
     }
 
     @Test func escapesNewValue() throws {
@@ -28,10 +28,10 @@ struct KeychainServiceRewriteTests {
     }
 
     @Test func addsMissingKeyByReserializing() throws {
-        let rewritten = try settingKeychainService("lapin.new", in: #"{"host": "h"}"#)
+        let rewritten = try settingKeychainService("lapin.new", in: #"{"gateway": "h"}"#)
         let object = try JSONSerialization.jsonObject(with: Data(rewritten.utf8)) as? [String: Any]
         #expect(object?["keychainService"] as? String == "lapin.new")
-        #expect(object?["host"] as? String == "h")
+        #expect(object?["gateway"] as? String == "h")
     }
 
     @Test func defaultServiceFollowsName() {
@@ -45,7 +45,7 @@ struct CopyRenameTests {
         try FileManager.default.createDirectory(at: configDirectory, withIntermediateDirectories: true)
         let json = """
         {
-          "host": "vpn.example.com",
+          "gateway": "vpn.example.com",
           "username": "user",
           "keychainService": "lapin.\(name)",
           "keychainAccount": "lapin-test-account-\(UUID().uuidString)",
@@ -109,7 +109,7 @@ struct ResolvedProfileTests {
     @Test func fillsInDefaults() throws {
         let json = #"""
         {
-          "host": "vpn.example.com", "username": "user",
+          "gateway": "vpn.example.com", "username": "user",
           "keychainService": "lapin.test", "keychainAccount": "user",
           "routes": ["10.0.0.0/8"], "hosts": ["jira.example.com"],
           "protocol": "anyconnect", "keepAlive": {}

@@ -32,7 +32,7 @@ struct PasswordCommandProfileTests {
     }
 
     @Test func keychainKeysOptionalWithPasswordCommand() throws {
-        let name = try saveProfile(#"{"host": "h", "username": "u", "routes": [], "hosts": [], "passwordCommand": "echo pw"}"#)
+        let name = try saveProfile(#"{"gateway": "h", "username": "u", "routes": [], "hosts": [], "passwordCommand": "echo pw"}"#)
         defer { try? FileManager.default.removeItem(at: profileURL(named: name)) }
         let profile = try loadProfile(named: name)
         #expect(profile.keychainService == nil)
@@ -41,19 +41,19 @@ struct PasswordCommandProfileTests {
     }
 
     @Test func keychainKeysRequiredWithoutPasswordCommand() throws {
-        let name = try saveProfile(#"{"host": "h", "username": "u", "routes": [], "hosts": [], "keychainService": "lapin.x"}"#)
+        let name = try saveProfile(#"{"gateway": "h", "username": "u", "routes": [], "hosts": [], "keychainService": "lapin.x"}"#)
         defer { try? FileManager.default.removeItem(at: profileURL(named: name)) }
         #expect(throws: LapinError.self) { try loadProfile(named: name) }
     }
 
     @Test func rejectsEmptyPasswordCommand() throws {
-        let name = try saveProfile(#"{"host": "h", "username": "u", "routes": [], "hosts": [], "passwordCommand": " "}"#)
+        let name = try saveProfile(#"{"gateway": "h", "username": "u", "routes": [], "hosts": [], "passwordCommand": " "}"#)
         defer { try? FileManager.default.removeItem(at: profileURL(named: name)) }
         #expect(throws: LapinError.self) { try loadProfile(named: name) }
     }
 
     @Test func copyKeepsCommandProfileAsIs() throws {
-        let json = #"{"host": "h", "username": "u", "routes": [], "hosts": [], "passwordCommand": "echo pw"}"#
+        let json = #"{"gateway": "h", "username": "u", "routes": [], "hosts": [], "passwordCommand": "echo pw"}"#
         let source = try saveProfile(json)
         let target = "lapin-test-\(UUID().uuidString.prefix(8))"
         defer {

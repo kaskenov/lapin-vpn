@@ -2,7 +2,7 @@ import Foundation
 import Testing
 import LapinCore
 
-private let base = Data(#"{"host": "vpn.example.com", "username": "me", "keychainService": "s", "keychainAccount": "a", "routes": [], "hosts": []}"#.utf8)
+private let base = Data(#"{"gateway": "vpn.example.com", "username": "me", "keychainService": "s", "keychainAccount": "a", "routes": [], "hosts": []}"#.utf8)
 
 private func set(_ key: String, _ values: [String]?, in data: Data = base) throws -> [String: Any] {
     let updated = try settingProfileKey(key, to: values, in: data)
@@ -17,7 +17,7 @@ struct SetProfileKeyTests {
     }
 
     @Test func scalarKeysAreTyped() throws {
-        #expect(try set("host", ["vpn2.example.com"])["host"] as? String == "vpn2.example.com")
+        #expect(try set("gateway", ["vpn2.example.com"])["gateway"] as? String == "vpn2.example.com")
         #expect(try set("reconnect", ["off"])["reconnect"] as? Bool == false)
         #expect(try set("notifications", ["TRUE"])["notifications"] as? Bool == true)
         let keepAlive = try set("keepAlive.intervalMinutes", ["7"])["keepAlive"] as? [String: Any]
@@ -25,7 +25,7 @@ struct SetProfileKeyTests {
     }
 
     @Test func wrongValuesAreUsageErrors() {
-        for (key, values) in [("reconnect", ["maybe"]), ("host", ["a", "b"]), ("keepAlive.intervalMinutes", ["often"]), ("bogus", ["1"]), ("keepAlive", ["x"])] {
+        for (key, values) in [("reconnect", ["maybe"]), ("gateway", ["a", "b"]), ("keepAlive.intervalMinutes", ["often"]), ("bogus", ["1"]), ("keepAlive", ["x"])] {
             do {
                 _ = try settingProfileKey(key, to: values, in: base)
                 Issue.record("\(key) \(values) should fail")
@@ -40,11 +40,11 @@ struct SetProfileKeyTests {
     @Test func unsetRemovesKeyAndEmptyKeepAlive() throws {
         let withKeepAlive = try settingProfileKey("keepAlive.host", to: ["10.0.0.1"], in: base)
         #expect(try set("keepAlive.host", nil, in: withKeepAlive)["keepAlive"] == nil)
-        #expect(try set("host", nil)["host"] == nil)
+        #expect(try set("gateway", nil)["gateway"] == nil)
     }
 
     @Test func otherKeysAreKept() throws {
-        let data = Data(#"{"$schema": "x", "host": "h", "custom": 1}"#.utf8)
+        let data = Data(#"{"$schema": "x", "gateway": "h", "custom": 1}"#.utf8)
         let object = try set("reconnect", ["on"], in: data)
         #expect(object["$schema"] as? String == "x")
         #expect(object["custom"] as? Int == 1)
@@ -56,7 +56,7 @@ struct WriteProfileTests {
         try withSavedProfile("") { name in
             let before = try Data(contentsOf: profileURL(named: name))
             #expect(throws: LapinError.self) {
-                try writeProfile(named: name, Data(#"{"host": 1}"#.utf8), creating: false)
+                try writeProfile(named: name, Data(#"{"gateway": 1}"#.utf8), creating: false)
             }
             #expect(try Data(contentsOf: profileURL(named: name)) == before)
         }
@@ -72,7 +72,7 @@ struct WriteProfileTests {
     @Test func createAddsSchemaAndReportsUnknownKeys() throws {
         let name = "lapin-test-\(UUID().uuidString.prefix(8))"
         defer { try? FileManager.default.removeItem(at: try! profileURL(named: name)) }
-        let input = Data(#"{"host": "h", "username": "u", "keychainService": "s", "keychainAccount": "a", "routes": [], "hosts": [], "keepalive": {}}"#.utf8)
+        let input = Data(#"{"gateway": "h", "username": "u", "keychainService": "s", "keychainAccount": "a", "routes": [], "hosts": [], "keepalive": {}}"#.utf8)
         let warnings = try writeProfile(named: name, input, creating: true)
         #expect(warnings == ["unknown key 'keepalive' in \(name).json"])
         let written = try #require(JSONSerialization.jsonObject(with: Data(contentsOf: profileURL(named: name))) as? [String: Any])

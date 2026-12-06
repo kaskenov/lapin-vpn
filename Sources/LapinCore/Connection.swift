@@ -40,7 +40,7 @@ public func conflicts(with profile: Profile, named name: String) -> [String] {
     for otherName in profileNames() where otherName != name && isConnected(named: otherName) {
         guard let other = try? loadProfile(named: otherName) else { continue }
 
-        if other.host.caseInsensitiveCompare(profile.host) == .orderedSame && other.username == profile.username {
+        if other.gateway.caseInsensitiveCompare(profile.gateway) == .orderedSame && other.username == profile.username {
             messages.append("'\(otherName)' is connected to the same gateway as the same user; the gateway may disconnect it.")
         }
         for route in profile.routes {
@@ -96,6 +96,6 @@ public func openconnectArguments(for profile: Profile, named name: String, hipRe
         arguments.append("--sslkey=\(key)")
     }
     arguments += profile.openconnectArguments ?? []
-    arguments.append(profile.host)
+    arguments.append(profile.gateway)
     return arguments
 }

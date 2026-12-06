@@ -10,7 +10,7 @@ struct TunnelCheckHostTests {
 
     @Test func fallsBackToFirstHost() throws {
         let json = #"""
-        {"host": "h", "username": "u", "keychainService": "s", "keychainAccount": "a",
+        {"gateway": "h", "username": "u", "keychainService": "s", "keychainAccount": "a",
          "routes": ["10.0.0.0/8"], "hosts": ["jira.example.com", "git.example.com"]}
         """#
         let profile = try JSONDecoder().decode(Profile.self, from: Data(json.utf8))

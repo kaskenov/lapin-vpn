@@ -59,7 +59,7 @@ With `--json`, a failing command prints this on stdout instead of a message on s
       "background": false,
       "connected": true,
       "error": null,
-      "host": "vpn.example.com",
+      "gateway": "vpn.example.com",
       "name": "work",
       "password": "keychain",
       "username": "me"
@@ -69,14 +69,14 @@ With `--json`, a failing command prints this on stdout instead of a message on s
 }
 ```
 
-`password` is `keychain` (saved), `command` (`passwordCommand`), or `none` (lapin asks when connecting). `background` is true for a connection started with `lapin up -d`. For a profile that can't be loaded, `error` holds the reason and `host`, `username`, and `password` are `null`.
+`password` is `keychain` (saved), `command` (`passwordCommand`), or `none` (lapin asks when connecting). `background` is true for a connection started with `lapin up -d`. For a profile that can't be loaded, `error` holds the reason and `gateway`, `username`, and `password` are `null`.
 
 ### `lapin show <profile> --json`
 
 ```json
 {
   "name": "work",
-  "profile": { "host": "vpn.example.com", "routes": ["10.0.0.0/8"], "...": "..." },
+  "profile": { "gateway": "vpn.example.com", "routes": ["10.0.0.0/8"], "...": "..." },
   "schemaVersion": 1
 }
 ```

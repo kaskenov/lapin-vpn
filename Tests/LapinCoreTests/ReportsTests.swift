@@ -36,15 +36,15 @@ struct ReportEncodingTests {
         var entry = ProfileListEntry(name: "broken", connected: false)
         entry.error = "Invalid config"
         let encoded = try object(entry)
-        #expect(Set(encoded.keys) == ["name", "host", "username", "password", "connected", "background", "error"])
-        #expect(encoded["host"] is NSNull)
+        #expect(Set(encoded.keys) == ["name", "gateway", "username", "password", "connected", "background", "error"])
+        #expect(encoded["gateway"] is NSNull)
         #expect(encoded["password"] is NSNull)
         #expect(encoded["error"] as? String == "Invalid config")
     }
 
     @Test func listReportHasSchemaVersion() throws {
         var entry = ProfileListEntry(name: "work", connected: true)
-        entry.host = "vpn.example.com"
+        entry.gateway = "vpn.example.com"
         entry.username = "me"
         entry.password = .command
         let encoded = try object(ProfileListReport(profiles: [entry]))
@@ -59,7 +59,7 @@ struct ReportEncodingTests {
         #expect(encoded["schemaVersion"] as? Int == 1)
         #expect(encoded["name"] as? String == "work")
         let profile = try #require(encoded["profile"] as? [String: Any])
-        #expect(profile["host"] as? String == "vpn.example.com")
+        #expect(profile["gateway"] as? String == "vpn.example.com")
         #expect(profile["passwordCommand"] is NSNull)
     }
 

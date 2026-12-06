@@ -5,7 +5,7 @@ import LapinCore
 func decodeProfile(_ extra: String = "") throws -> Profile {
     let json = """
     {
-      "host": "vpn.example.com", "username": "user",
+      "gateway": "vpn.example.com", "username": "user",
       "keychainService": "lapin.test", "keychainAccount": "user",
       "routes": ["10.0.0.0/8"], "hosts": []\(extra.isEmpty ? "" : ", " + extra)
     }
@@ -21,7 +21,7 @@ func withSavedProfile(_ extra: String, _ body: (String) throws -> Void) throws {
     defer { try? FileManager.default.removeItem(at: url) }
     let json = """
     {
-      "host": "vpn.example.com", "username": "user",
+      "gateway": "vpn.example.com", "username": "user",
       "keychainService": "lapin.test", "keychainAccount": "user",
       "routes": ["10.0.0.0/8"], "hosts": []\(extra.isEmpty ? "" : ", " + extra)
     }

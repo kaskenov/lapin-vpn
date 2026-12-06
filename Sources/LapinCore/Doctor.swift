@@ -63,7 +63,7 @@ public func doctorProfileReport(named name: String) -> DoctorProfileReport {
 
     do {
         let (profile, warnings) = try loadProfileWithWarnings(named: name)
-        let gateway = "\(profile.username)@\(profile.host)"
+        let gateway = "\(profile.username)@\(profile.gateway)"
         for warning in warnings { note(.warn(warning)) }
         if profile.resolvedOpenconnectPath != defaultOpenconnectPath {
             let line = doctorCheckExecutable(at: profile.resolvedOpenconnectPath, name: "openconnect")
@@ -177,7 +177,7 @@ public func doctorWarnOverlapsAmongProfiles() -> [DoctorLine] {
         let (nameA, profileA) = loaded[index]
         for other in loaded[(index + 1)...] {
             let (nameB, profileB) = other
-            if profileA.host.caseInsensitiveCompare(profileB.host) == .orderedSame
+            if profileA.gateway.caseInsensitiveCompare(profileB.gateway) == .orderedSame
                 && profileA.username == profileB.username {
                 findings.append(.warn(
                     "'\(nameA)' and '\(nameB)' use the same gateway and username; only one session may stay up."

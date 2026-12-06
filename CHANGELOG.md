@@ -7,6 +7,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Changed
+
+- Profile key `host` is now `gateway` (the VPN server). `hosts` is unchanged. Existing profiles need the key renamed.
+
 ### Added
 
 - `domainsExclude`: names under `domains` that keep the Mac's normal DNS. lapin writes a more specific `/etc/resolver/<name>` file so the VPN gateway (or any other name) can stay off the VPN's DNS while the rest of the domain uses it. The gateway-under-domain warning suggests this when it applies.
