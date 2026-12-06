@@ -96,6 +96,7 @@ With `--json`, a failing command prints this on stdout instead of a message on s
       "hosts": [{ "address": "10.1.2.3", "interface": "utun4", "names": ["jira.example.com"], "ok": true }],
       "interface": "utun4",
       "missingHosts": [],
+      "domains": [{ "domain": "example.com", "nameservers": ["10.1.0.2"], "ok": true, "problem": null }],
       "name": "work",
       "needsInput": null,
       "pid": 4242,
@@ -110,7 +111,7 @@ With `--json`, a failing command prints this on stdout instead of a message on s
 }
 ```
 
-Without a profile, only connected profiles are listed. `background` is true for `lapin up -d` connections (`null` for sessions started by lapin 0.4 or older). `verified` is true when every route, host entry, and profile host goes through the tunnel. `interface` is `null` while the tunnel is coming up. `needsInput` is `"otp"` while the connection waits for `lapin otp`.
+Without a profile, only connected profiles are listed. `background` is true for `lapin up -d` connections (`null` for sessions started by lapin 0.4 or older). `verified` is true when every route, host entry, profile host, and domain goes through the tunnel. `domains[].problem` is `null`, `missing`, `foreign`, `profile`, `interface`, or `route` (see the README's Status JSON section). `interface` is `null` while the tunnel is coming up. `needsInput` is `"otp"` while the connection waits for `lapin otp`.
 
 ### `lapin doctor --json`
 
@@ -144,7 +145,7 @@ Without an editor, so a front-end can change profiles. All of these check the re
 
 - `lapin create <profile> --from-json <file|->` writes a new profile; it fails if the profile exists. `$schema` is added if missing.
 - `lapin edit <profile> --from-json <file|->` replaces an existing profile.
-- `lapin set <profile> <key> <value…>` sets one key. List keys (`routes`, `hosts`, `openconnectArguments`) take all the values, including none; boolean keys take `true`/`false` (also `yes`/`no`, `on`/`off`); `keepAlive.host` and `keepAlive.intervalMinutes` set keepalive. Values are taken literally, so `lapin set work openconnectArguments --no-dtls` works.
+- `lapin set <profile> <key> <value…>` sets one key. List keys (`routes`, `hosts`, `domains`, `openconnectArguments`) take all the values, including none; boolean keys take `true`/`false` (also `yes`/`no`, `on`/`off`); `keepAlive.host` and `keepAlive.intervalMinutes` set keepalive. Values are taken literally, so `lapin set work openconnectArguments --no-dtls` works.
 - `lapin unset <profile> <key>` removes a key so its default applies. Removing the last `keepAlive` key turns keepalive off.
 
 An unknown key or a value of the wrong type is a usage error (exit code 2). The file is rewritten with sorted keys and two-space indentation.

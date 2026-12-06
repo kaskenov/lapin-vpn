@@ -86,6 +86,9 @@ public func doctorProfileReport(named name: String) -> DoctorProfileReport {
            mode & 0o077 != 0 {
             note(.warn("private key \(keyFile) is readable by other users; run 'chmod 600 \(keyFile)'"))
         }
+        for domain in profile.resolvedDomains where resolverFileState(for: domain) == .foreign {
+            note(.warn("\(resolverDirectory)/\(domain) belongs to another program; lapin leaves it, so \(domain) won't use the VPN's DNS"))
+        }
         // passwordCommand isn't run here: it may prompt, unlock a vault, or be slow.
         let passwordFromCommand = profile.passwordCommand != nil
         let passwordSaved = !passwordFromCommand && hasPassword(for: profile)
@@ -193,6 +196,11 @@ public func doctorWarnOverlapsAmongProfiles() -> [DoctorLine] {
             for host in sharedHosts.sorted() {
                 findings.append(.warn(
                     "host \(host) appears in both '\(nameA)' and '\(nameB)'; only one /etc/hosts entry can win."
+                ))
+            }
+            for domain in sharedDomains(profileA.resolvedDomains, profileB.resolvedDomains) {
+                findings.append(.warn(
+                    "domain \(domain) appears in both '\(nameA)' and '\(nameB)'; it resolves through whichever connected first."
                 ))
             }
         }

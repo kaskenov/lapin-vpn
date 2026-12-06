@@ -28,7 +28,7 @@ func showStatus(named name: String?, verify: Bool, json: Bool) throws -> Int32 {
         return ExitCode.notConnected
     }
     if verify, !report.profiles.allSatisfy(\.verified) {
-        if !json { fputs("lapin: some routes or hosts don't go through their tunnel.\n", stderr) }
+        if !json { fputs("lapin: some routes, hosts, or domains don't go through their tunnel.\n", stderr) }
         return 1
     }
     return 0
@@ -111,6 +111,19 @@ private func printStatus(_ status: ProfileStatus) {
         lines.append("✗ \(missing)  not in /etc/hosts")
     }
     printSection("hosts", lines, label: label)
+
+    lines = status.domains.map { domain in
+        let servers = domain.nameservers.joined(separator: ", ")
+        switch domain.problem {
+        case nil: return "✓ \(domain.domain)  \(servers)"
+        case .foreign: return "✗ \(domain.domain)  /etc/resolver/\(domain.domain) belongs to another program"
+        case .profile: return "✗ \(domain.domain)  resolves through another connected profile"
+        case .interface: return "✗ \(domain.domain)  resolver file is for another tunnel"
+        case .route: return "✗ \(domain.domain)  \(servers) not routed through the tunnel"
+        case .missing: return "✗ \(domain.domain)  no resolver file (the gateway may have sent no DNS servers)"
+        }
+    }
+    printSection("domains", lines, label: label)
 }
 
 private func printSection(_ title: String, _ lines: [String], label: (String) -> String) {

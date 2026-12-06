@@ -82,7 +82,7 @@ func startInBackground(_ profile: Profile, named name: String, json: Bool) throw
         if line.hasPrefix("sudo ") {
             let parts = line.split(separator: " ").map(String.init)
             guard parts.count == 3 else { break }
-            let status = runHelperWithSudo(socketPath: parts[1], token: parts[2], profile: profile)
+            let status = runHelperWithSudo(socketPath: parts[1], token: parts[2], profile: profile, named: name)
             sudoFailed = status != 0
             try? sendLine("sudo-done \(status)", to: control)
         } else if line.hasPrefix("otp ") {
@@ -119,8 +119,10 @@ func startInBackground(_ profile: Profile, named name: String, json: Bool) throw
 }
 
 /// Runs `sudo lapin __helper …` in the foreground, so sudo can ask for the Mac password here.
-private func runHelperWithSudo(socketPath: String, token: String, profile: Profile) -> Int32 {
-    let arguments = openconnectArguments(for: profile, hipReport: profile.resolvedHipReport, user: NSUserName())
+private func runHelperWithSudo(socketPath: String, token: String, profile: Profile, named name: String) -> Int32 {
+    let arguments = openconnectArguments(
+        for: profile, named: name, hipReport: profile.resolvedHipReport, user: NSUserName(), lapinPath: lapinExecutablePath()
+    )
     // Without a terminal sudo can't ask; -n makes it fail at once instead.
     let sudoArguments = (isInteractive ? [] : ["-n"]) + [lapinExecutablePath(), "__helper", socketPath, "--"] + arguments
     do {

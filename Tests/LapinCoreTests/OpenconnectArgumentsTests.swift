@@ -32,7 +32,7 @@ func withSavedProfile(_ extra: String, _ body: (String) throws -> Void) throws {
 
 struct OpenconnectArgumentsTests {
     @Test func basicCommandLine() throws {
-        let arguments = openconnectArguments(for: try decodeProfile(), hipReport: nil, user: "me")
+        let arguments = openconnectArguments(for: try decodeProfile(), named: "work", hipReport: nil, user: "me", lapinPath: "/bin/lapin")
         #expect(arguments.first == defaultOpenconnectPath)
         #expect(arguments.contains("--passwd-on-stdin"))
         #expect(arguments.last == "vpn.example.com")
@@ -41,15 +41,28 @@ struct OpenconnectArgumentsTests {
 
     @Test func certificateAndKeyComeBeforeExtraArgumentsAndHost() throws {
         let profile = try decodeProfile(#""certificate": "/tmp/cert.pem", "certificateKey": "~/key.pem", "openconnectArguments": ["--no-dtls"]"#)
-        let arguments = openconnectArguments(for: profile, hipReport: nil, user: "me")
+        let arguments = openconnectArguments(for: profile, named: "work", hipReport: nil, user: "me", lapinPath: "/bin/lapin")
         let home = FileManager.default.homeDirectoryForCurrentUser.path
         #expect(Array(arguments.suffix(4)) == ["--certificate=/tmp/cert.pem", "--sslkey=\(home)/key.pem", "--no-dtls", "vpn.example.com"])
     }
 
     @Test func hipReportRunsAsUser() throws {
-        let arguments = openconnectArguments(for: try decodeProfile(), hipReport: "/x/hip.sh", user: "me")
+        let arguments = openconnectArguments(for: try decodeProfile(), named: "work", hipReport: "/x/hip.sh", user: "me", lapinPath: "/bin/lapin")
         #expect(arguments.contains("--csd-wrapper=/x/hip.sh"))
         #expect(arguments.contains("--csd-user=me"))
+    }
+
+    @Test func scriptIsVpnSliceWithoutDomains() throws {
+        let arguments = openconnectArguments(for: try decodeProfile(), named: "work", hipReport: nil, user: "me", lapinPath: "/bin/lapin")
+        let script = arguments[arguments.firstIndex(of: "-s")! + 1]
+        #expect(script == "\(shellQuote(defaultVpnSlicePath)) '10.0.0.0/8'")
+    }
+
+    @Test func domainsRunVpnSliceThroughLapin() throws {
+        let profile = try decodeProfile(#""domains": ["Corp.Example.com."]"#)
+        let arguments = openconnectArguments(for: profile, named: "work", hipReport: nil, user: "me", lapinPath: "/bin/lapin")
+        let script = arguments[arguments.firstIndex(of: "-s")! + 1]
+        #expect(script == "'/bin/lapin' '__vpnc-script' 'work' 'corp.example.com' '--' \(shellQuote(defaultVpnSlicePath)) '10.0.0.0/8'")
     }
 }
 

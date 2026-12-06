@@ -109,6 +109,20 @@ func doctorReport() -> DoctorReport {
     }
     sections.append(hostsFile)
 
+    let resolverFiles = lapinResolverFiles()
+    let usesDomains = profileNames().contains { (try? loadProfile(named: $0))?.domains?.isEmpty == false }
+    if usesDomains || !resolverFiles.isEmpty {
+        var resolver = DoctorSection(title: resolverDirectory)
+        let staleFiles = staleResolverFiles()
+        if staleFiles.isEmpty {
+            resolver.checks.append(.ok("no stale lapin resolver files"))
+        } else {
+            let domains = staleFiles.map(\.domain).joined(separator: ", ")
+            resolver.checks.append(.warn("resolver files of disconnected profiles: \(domains); run 'lapin cleanup'"))
+        }
+        sections.append(resolver)
+    }
+
     let names = profileNames()
     if names.isEmpty {
         sections.append(DoctorSection(title: "Profiles", checks: [.warn("no profiles; run 'lapin create <name>'")]))

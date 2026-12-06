@@ -195,34 +195,51 @@ func copyOrRename(from source: String, to target: String, rename: Bool) throws -
     return 0
 }
 
-/// Removes vpn-slice `/etc/hosts` entries left behind by tunnels that are gone.
+/// Removes vpn-slice `/etc/hosts` entries left behind by tunnels that are gone, and lapin's
+/// resolver files of profiles that aren't connected.
 func cleanup(skipQuestion: Bool) throws -> Int32 {
     let (hosts, stale) = findStaleHostsEntries()
-    guard !stale.isEmpty else {
-        print("No stale vpn-slice entries in /etc/hosts.")
+    let staleResolvers = staleResolverFiles()
+    guard !stale.isEmpty || !staleResolvers.isEmpty else {
+        print("No stale vpn-slice entries in /etc/hosts and no stale lapin files in \(resolverDirectory).")
         return 0
     }
 
     let count = "\(stale.count) stale vpn-slice entr\(stale.count == 1 ? "y" : "ies")"
-    print("Found \(count) in /etc/hosts:")
-    for item in stale {
-        let entry = item.entry
-        let reason = item.interfaceExists
-            ? "\(entry.interface) belongs to no connected lapin profile"
-            : "\(entry.interface) is gone"
-        print("  \(entry.address) \(entry.names.joined(separator: " "))  (\(reason))")
+    if !stale.isEmpty {
+        print("Found \(count) in /etc/hosts:")
+        for item in stale {
+            let entry = item.entry
+            let reason = item.interfaceExists
+                ? "\(entry.interface) belongs to no connected lapin profile"
+                : "\(entry.interface) is gone"
+            print("  \(entry.address) \(entry.names.joined(separator: " "))  (\(reason))")
+        }
+    }
+    if !staleResolvers.isEmpty {
+        print("Found \(staleResolvers.count) stale DNS setting\(staleResolvers.count == 1 ? "" : "s") in \(resolverDirectory):")
+        for file in staleResolvers {
+            print("  \(file.domain)  ('\(file.profile)' isn't connected)")
+        }
     }
 
+    let total = stale.count + staleResolvers.count
     if !skipQuestion {
         try requireInteractive(for: "confirmation", "Removing them needs confirmation; add -y to skip the question.")
-        print("Remove \(stale.count == 1 ? "it" : "them")? sudo will ask for your Mac password. [y/N] ", terminator: "")
+        print("Remove \(total == 1 ? "it" : "them")? sudo will ask for your Mac password. [y/N] ", terminator: "")
         fflush(stdout)
         guard let answer = readLine()?.lowercased(), answer == "y" || answer == "yes" else {
             print("Cancelled.")
             return 1
         }
     }
-    try replaceHostsFile(original: hosts, updated: removingLines(Set(stale.map(\.entry.line)), from: hosts))
-    print("Removed \(count).")
+    if !stale.isEmpty {
+        try replaceHostsFile(original: hosts, updated: removingLines(Set(stale.map(\.entry.line)), from: hosts))
+        print("Removed \(count).")
+    }
+    if !staleResolvers.isEmpty {
+        let removed = try removeStaleResolverFiles(staleResolvers)
+        print("Removed DNS settings for \(removed.joined(separator: ", ")).")
+    }
     return 0
 }

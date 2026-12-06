@@ -107,7 +107,7 @@ If the profile has no saved VPN password, lapin asks for it first (hidden input)
 | `lapin status [profile] [--verify] [--json]` | Show the tunnel interface, uptime, reconnects, routes, and `/etc/hosts` entries of connected profiles ([details](#check-the-tunnel)) |
 | `lapin status [profile] --watch [--json]` | Print connection events as they happen, until Ctrl+C |
 | `lapin doctor [--json]` | Check Homebrew tools, sudo, profiles, keychain passwords, stale `/etc/hosts` entries, and overlapping routes or hosts |
-| `lapin cleanup [-y]` | Remove `/etc/hosts` entries that `vpn-slice` left behind after a crash, `kill -9`, or power loss. Lists them and asks first (`-y` skips the question) |
+| `lapin cleanup [-y]` | Remove `/etc/hosts` entries that `vpn-slice` left behind after a crash, `kill -9`, or power loss, and lapin's `/etc/resolver` files of profiles that aren't connected. Lists them and asks first (`-y` skips the question) |
 | `lapin remove <profile> [-y]` | Delete the profile and its saved password (asks first unless `-y`; refused while connected) |
 | `lapin help`, `-h`, `--help` | Show help |
 | `lapin --version`, `-v` | Show the version |
@@ -142,6 +142,7 @@ Scripts and front-ends: `--json` on `list`, `show`, `status`, and `doctor` print
 | `passwordCommand` | no | Read the VPN password from a command instead of the keychain, e.g. `"op read op://Work/VPN/password"`. See [password from a command](#password-from-a-command) |
 | `routes` | yes | Subnets to send through the VPN: IPv4/IPv6 CIDR like `10.20.0.0/16`, or a single IP. Checked when the profile is loaded |
 | `hosts` | yes | Hostnames to resolve with the VPN's DNS. Each one is added to `/etc/hosts` and routed through the VPN. Can be `[]` |
+| `domains` | no | Domains whose names are all looked up through the VPN's DNS while connected: `"company.com"` covers `jira.company.com` and anything else under it, including names added later. See [Split DNS](#split-dns) |
 | `protocol` | no | `openconnect` protocol: `gp` (GlobalProtect, default), `anyconnect`, `nc`, `pulse`, `fortinet`, `f5`, `array` |
 | `openconnectPath` | no | Default `<prefix>/bin/openconnect`, where `<prefix>` is the Homebrew prefix (`/opt/homebrew` on Apple Silicon, `/usr/local` on Intel) |
 | `vpnSlicePath` | no | Default `<prefix>/bin/vpn-slice` |
@@ -186,6 +187,22 @@ lapin checks when loading the profile that the files exist and that you can read
 
 List each host **exactly**. `vpn-slice` looks up each name once, when you connect, so `company.com` does not cover `jira.company.com`, and wildcards aren't supported.
 
+## Split DNS
+
+`hosts` takes exact names, resolved once when you connect. For a whole internal domain, list it in `domains` instead:
+
+```json
+"domains": ["company.com", "corp.internal"]
+```
+
+While the profile is connected, every name under those domains (`jira.company.com`, `build.corp.internal`, and ones that didn't exist when you connected) is looked up through the DNS servers the gateway sends, on every lookup, so changed addresses are picked up too. Names outside them use your normal DNS. lapin does this with macOS's per-domain resolver files (`man 5 resolver`): it writes `/etc/resolver/company.com` when the tunnel comes up and removes it when it goes down. `vpn-slice` routes the VPN's DNS servers through the tunnel as before.
+
+- **The addresses still need routes.** A name resolves through the VPN, but traffic goes through the tunnel only if its address is inside `routes`. `dscacheutil -q host -a name jira.company.com` shows the address; check it against `routes`, or add the address or its subnet.
+- **Check it:** `lapin status` lists each domain with ✓ and its DNS servers while connected; `dscacheutil -q host -a name jira.company.com` should resolve while connected and fail (or give the public address) after you disconnect.
+- **Other files are left alone.** lapin's files start with `# lapin <profile> <interface>`. If `/etc/resolver/company.com` already exists and isn't lapin's (another VPN client, or your own), lapin leaves it and warns; that domain then doesn't use this VPN's DNS.
+- **After a crash** (`kill -9`, power loss) the files stay behind, and lookups for those domains fail until they're gone. Run `lapin cleanup`; `lapin doctor` warns about them. Connecting the same profile again also replaces them.
+- `hosts` still works, for single names outside your `domains`.
+
 ## Check the tunnel
 
 While connected, run `lapin status` in another terminal:
@@ -198,11 +215,12 @@ work  ● connected since 09:12 (2h 14m)
              ✗ 172.16.5.0/24  via en0
   hosts      ✓ dns0.utun4  10.20.0.2
              ✓ jira.company.com  10.20.1.5
+  domains    ✓ company.com  10.20.0.2
 ```
 
 For each connected profile (or only the one you name) it shows the tunnel interface and its address, how long lapin has been connected and how often it reconnected, whether each route in the profile goes through the tunnel, and the `/etc/hosts` entries `vpn-slice` added for that tunnel. It doesn't need `sudo`.
 
-- `lapin status --verify` exits with status 1 if a route or host doesn't go through its tunnel or a profile host has no `/etc/hosts` entry. Use it in scripts. A named profile that isn't connected exits with status 4, with or without `--verify`.
+- `lapin status --verify` exits with status 1 if a route or host doesn't go through its tunnel, a profile host has no `/etc/hosts` entry, or a domain has no working resolver file. Use it in scripts. A named profile that isn't connected exits with status 4, with or without `--verify`.
 - `lapin status --json` prints the same as JSON ([format below](#status-json)).
 - `lapin status --watch` prints a line whenever a connection changes: connecting, connected, lost, reconnecting, gave up, disconnected. With `--json`, one JSON object per line ([format](docs/cli-interface.md#events)), for menu bar tools and scripts.
 
@@ -227,6 +245,7 @@ For each connected profile (or only the one you name) it shows the tunnel interf
       "routes": [{ "route": "10.20.0.0/16", "interface": "utun4", "ok": true }],
       "hosts": [{ "address": "10.20.1.5", "names": ["jira.company.com"], "interface": "utun4", "ok": true }],
       "missingHosts": [],
+      "domains": [{ "domain": "company.com", "nameservers": ["10.20.0.2"], "ok": true, "problem": null }],
       "verified": true
     }
   ]
@@ -236,7 +255,8 @@ For each connected profile (or only the one you name) it shows the tunnel interf
 - Every key is always present. Unknown values are `null`: `interface` while the tunnel is still coming up; `pid`, `startedAt`, `sessionStartedAt`, and `reconnects` for a session started by lapin 0.4 or older, which lapin can't time. In that case the interface is inferred from `/etc/hosts` and the routing table.
 - Without a profile argument, `profiles` lists only connected profiles. With one, it has that profile, with `"connected": false` if it isn't.
 - `routes[].interface` and `hosts[].interface` are the interfaces macOS actually uses for that subnet or address (`null` if no route matches); `ok` means it's the tunnel.
-- `verified` is `true` when the profile is connected and every route, host entry, and profile host goes through the tunnel; it's what `--verify` checks.
+- `domains[].problem` says why a domain doesn't resolve through the tunnel: `missing` (no resolver file; the gateway may have sent no DNS servers), `foreign` (another program's file), `profile` (another connected profile's file), `interface` (written for an earlier tunnel), or `route` (a DNS server isn't routed through the tunnel). `ok` is `true` when it's `null`.
+- `verified` is `true` when the profile is connected and every route, host entry, profile host, and domain goes through the tunnel; it's what `--verify` checks.
 - Dates are ISO 8601 in UTC. Keys may be added in later versions without changing `schemaVersion`; it changes only if existing keys change meaning or go away.
 
 While connected, lapin keeps this information in `~/.config/lapin/.<profile>.state` and deletes the file when it exits. A file left behind by a crash is ignored.
@@ -302,6 +322,7 @@ What lapin checks for you:
 - **Conflicts with connected profiles cause warnings.** When you connect, lapin compares the new profile with the profiles that are already connected and warns (but still connects) about:
   - **Overlapping subnets:** e.g. `10.20.0.0/16` vs `10.0.0.0/8`. macOS sends traffic in the overlap through whichever tunnel connected last, and when one tunnel disconnects it can take the shared route with it. Use the narrowest subnets you can and keep them distinct between profiles.
   - **The same host in both profiles:** `/etc/hosts` gets two entries and the first one wins. List each host in only one profile.
+  - **The same domain in both profiles:** only one resolver file can exist for it, so the domain keeps resolving through the profile that connected first. A more specific domain (`dev.company.com` in one profile, `company.com` in another) is fine: macOS uses the most specific match.
   - **The same gateway and login:** most gateways allow only one session per user, so the new connection usually disconnects the other one. Profiles that use the same gateway with different accounts are fine.
 
 Other limitations:

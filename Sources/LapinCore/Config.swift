@@ -77,13 +77,17 @@ public struct ErrorReport: Encodable {
     private enum CodingKeys: String, CodingKey { case schemaVersion, error }
 }
 
-public let configDirectory = FileManager.default.homeDirectoryForCurrentUser
-    .appendingPathComponent(".config/lapin", isDirectory: true)
+public let configDirectory = lapinConfigDirectory(home: FileManager.default.homeDirectoryForCurrentUser)
+
+/// lapin's config directory in the given home directory.
+public func lapinConfigDirectory(home: URL) -> URL {
+    home.appendingPathComponent(".config/lapin", isDirectory: true)
+}
 
 /// Subcommand names; reserved so `lapin <profile>` can never be mistaken for a command.
 public let commandNames: Set<String> = [
     "connect", "create", "edit", "password", "list", "remove", "doctor", "help",
-    "show", "copy", "rename", "status", "cleanup", "set", "unset", "up", "down", "logs", "otp",
+    "show", "copy", "rename", "status", "cleanup", "set", "unset", "up", "down", "logs", "otp", "__vpnc-script",
     "__daemon", "__helper", "__helper-run",
 ]
 

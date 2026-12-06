@@ -42,10 +42,9 @@ Everything a front-end needs, and VPNs that don't occupy a terminal.
 - [#31](https://github.com/kaskenov/lapin-vpn/issues/31) Background mode: `lapin up -d`, `down`, `logs`
 - [#35](https://github.com/kaskenov/lapin-vpn/issues/35) SwiftBar/xbar plugin
 
-## 0.8: DNS and SSO
+## 0.8: Split DNS
 
 - [#33](https://github.com/kaskenov/lapin-vpn/issues/33) Split DNS by domain with `/etc/resolver`
-- [#30](https://github.com/kaskenov/lapin-vpn/issues/30) SAML/SSO login through the browser
 
 ## 1.0: GUI
 
@@ -55,6 +54,7 @@ Everything a front-end needs, and VPNs that don't occupy a terminal.
 
 ## Later
 
+- [#30](https://github.com/kaskenov/lapin-vpn/issues/30) SAML/SSO login through the browser: openconnect supports it only for AnyConnect, and it needs a SAML gateway to test against
 - [#34](https://github.com/kaskenov/lapin-vpn/issues/34) SOCKS proxy mode without root
 - [#11](https://github.com/kaskenov/lapin-vpn/issues/11) Submit the formula to homebrew-core, once the project has users
 

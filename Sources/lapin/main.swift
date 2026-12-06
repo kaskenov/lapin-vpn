@@ -63,7 +63,7 @@ func run() -> Int32 {
     // With --json, errors are printed as JSON on stdout too, so a program reads one format.
     let json = arguments.contains("--json")
 
-    // Background mode's own processes; see Background.swift.
+    // Background mode's own processes (see Background.swift), and openconnect's script for split DNS.
     switch arguments.first {
     case "__daemon":
         return arguments.count == 2 ? runDaemon(named: arguments[1]) : ExitCode.usage
@@ -71,6 +71,8 @@ func run() -> Int32 {
         return runHelperLauncher(Array(arguments.dropFirst()))
     case "__helper-run":
         return runHelperProcess(Array(arguments.dropFirst()))
+    case "__vpnc-script":
+        return runVpncScript(Array(arguments.dropFirst()))
     default:
         break
     }

@@ -414,7 +414,9 @@ func runConnection(
     password: () throws -> String
 ) throws -> (exitCode: Int32, hasConnected: Bool) {
 
-    let arguments = openconnectArguments(for: profile, hipReport: profile.resolvedHipReport, user: NSUserName())
+    let arguments = openconnectArguments(
+        for: profile, named: name, hipReport: profile.resolvedHipReport, user: NSUserName(), lapinPath: lapinExecutablePath()
+    )
 
     // Ctrl+C reaches the whole foreground process group, so sudo/openconnect get it directly.
     // lapin installs no-op handlers (reset to default in the child) so it stays alive

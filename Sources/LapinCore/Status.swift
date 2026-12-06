@@ -40,6 +40,46 @@ public struct HostStatus: Encodable, Equatable {
     }
 }
 
+/// Why a domain doesn't resolve through the tunnel.
+public enum DomainProblem: String, Encodable {
+    /// No resolver file (the gateway may have sent no DNS servers).
+    case missing
+    /// Another program's resolver file.
+    case foreign
+    /// Another connected profile's resolver file.
+    case profile
+    /// Written for another tunnel interface.
+    case interface
+    /// A DNS server isn't routed through the tunnel.
+    case route
+}
+
+public struct DomainStatus: Encodable, Equatable {
+    public let domain: String
+    /// The DNS servers in lapin's resolver file for the domain; empty without one.
+    public let nameservers: [String]
+    /// Why it doesn't resolve through the tunnel; nil when it does.
+    public let problem: DomainProblem?
+    /// The resolver file is this profile's, for the current tunnel, and its servers go through it.
+    public var ok: Bool { problem == nil }
+
+    public init(domain: String, nameservers: [String], problem: DomainProblem?) {
+        self.domain = domain
+        self.nameservers = nameservers
+        self.problem = problem
+    }
+
+    private enum CodingKeys: String, CodingKey { case domain, nameservers, ok, problem }
+
+    public func encode(to encoder: Encoder) throws {
+        var container = encoder.container(keyedBy: CodingKeys.self)
+        try container.encode(domain, forKey: .domain)
+        try container.encode(nameservers, forKey: .nameservers)
+        try container.encode(ok, forKey: .ok)
+        try container.encode(problem, forKey: .problem)
+    }
+}
+
 public struct ProfileStatus: Encodable {
     public let name: String
     public let connected: Bool
@@ -61,6 +101,8 @@ public struct ProfileStatus: Encodable {
     public var hosts: [HostStatus] = []
     /// Profile hosts with no vpn-slice entry for the tunnel interface.
     public var missingHosts: [String] = []
+    /// The profile's `domains` and their resolver files.
+    public var domains: [DomainStatus] = []
 
     public init(name: String, connected: Bool) {
         self.name = name
@@ -70,12 +112,12 @@ public struct ProfileStatus: Encodable {
     /// Connected, with every route, host entry, and profile host going through the tunnel.
     public var verified: Bool {
         connected && error == nil && interface != nil
-            && routes.allSatisfy(\.ok) && hosts.allSatisfy(\.ok) && missingHosts.isEmpty
+            && routes.allSatisfy(\.ok) && hosts.allSatisfy(\.ok) && missingHosts.isEmpty && domains.allSatisfy(\.ok)
     }
 
     private enum CodingKeys: String, CodingKey {
         case name, connected, error, pid, startedAt, sessionStartedAt, reconnects, background, needsInput
-        case interface, address, routes, hosts, missingHosts, verified
+        case interface, address, routes, hosts, missingHosts, domains, verified
     }
 
     // Unknown values are written as null rather than left out, so readers can rely on every key.
@@ -95,6 +137,7 @@ public struct ProfileStatus: Encodable {
         try container.encode(routes, forKey: .routes)
         try container.encode(hosts, forKey: .hosts)
         try container.encode(missingHosts, forKey: .missingHosts)
+        try container.encode(domains, forKey: .domains)
         try container.encode(verified, forKey: .verified)
     }
 }
@@ -108,7 +151,8 @@ public func profileStatus(
     routes: [RouteEntry],
     hosts: [HostsEntry],
     interfaceExists: (String) -> Bool = interfaceExists,
-    interfaceAddress: (String) -> String? = interfaceAddress
+    interfaceAddress: (String) -> String? = interfaceAddress,
+    resolverFile: (String) -> ResolverFileState = { resolverFileState(for: $0) }
 ) -> ProfileStatus {
     var status = ProfileStatus(name: name, connected: true)
     status.pid = state?.pid
@@ -126,6 +170,22 @@ public func profileStatus(
     status.routes = profile.routes.map { written in
         let routed = Network(written).flatMap { route(for: $0, in: routes) }?.interface
         return RouteStatus(route: written, interface: routed, ok: interface != nil && routed == interface)
+    }
+    status.domains = profile.resolvedDomains.map { domain in
+        guard case .lapin(let file) = resolverFile(domain) else {
+            return DomainStatus(domain: domain, nameservers: [], problem: resolverFile(domain) == .foreign ? .foreign : .missing)
+        }
+        let problem: DomainProblem?
+        if file.profile != name {
+            problem = .profile
+        } else if file.interface != interface {
+            problem = .interface
+        } else if !file.nameservers.allSatisfy({ Network($0).flatMap { route(for: $0, in: routes) }?.interface == interface }) {
+            problem = .route
+        } else {
+            problem = nil
+        }
+        return DomainStatus(domain: domain, nameservers: file.nameservers, problem: problem)
     }
     guard let interface else {
         status.missingHosts = profile.hosts

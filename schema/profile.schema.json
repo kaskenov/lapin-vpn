@@ -47,6 +47,16 @@
       "type": "array",
       "items": { "type": "string", "examples": ["jira.company.com"] }
     },
+    "domains": {
+      "description": "Domains looked up through the VPN's DNS servers while connected, including every name under them (company.com covers jira.company.com). lapin writes /etc/resolver/<domain> on connect and removes it on disconnect. The addresses the names resolve to still need to be in routes.",
+      "type": "array",
+      "uniqueItems": true,
+      "items": {
+        "type": "string",
+        "pattern": "^[A-Za-z0-9_]([A-Za-z0-9_-]*[A-Za-z0-9_])?(\\.[A-Za-z0-9_]([A-Za-z0-9_-]*[A-Za-z0-9_])?)*\\.?$",
+        "examples": ["company.com", "corp.internal"]
+      }
+    },
     "protocol": {
       "description": "openconnect protocol.",
       "type": "string",

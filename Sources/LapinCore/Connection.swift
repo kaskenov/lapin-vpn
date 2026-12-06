@@ -2,8 +2,8 @@ import Foundation
 
 /// A connected profile holds an exclusive flock on this file. The kernel releases it when
 /// lapin exits for any reason, so a crash never leaves a profile stuck as "connected".
-public func lockURL(named name: String) -> URL {
-    configDirectory.appendingPathComponent(".\(name).lock")
+public func lockURL(named name: String, in directory: URL = configDirectory) -> URL {
+    directory.appendingPathComponent(".\(name).lock")
 }
 
 /// Returns the locked file descriptor; keep it open for as long as the connection runs.
@@ -22,7 +22,12 @@ public func acquireConnectionLock(named name: String) throws -> Int32 {
 }
 
 public func isConnected(named name: String) -> Bool {
-    let descriptor = open(lockURL(named: name).path, O_RDONLY | O_CLOEXEC)
+    isConnected(named: name, in: configDirectory)
+}
+
+/// `directory` is another user's config directory, for root processes started through sudo.
+public func isConnected(named name: String, in directory: URL) -> Bool {
+    let descriptor = open(lockURL(named: name, in: directory).path, O_RDONLY | O_CLOEXEC)
     guard descriptor >= 0 else { return false }
     // Closing the descriptor drops the shared lock again if we got it.
     defer { close(descriptor) }
@@ -48,16 +53,26 @@ public func conflicts(with profile: Profile, named name: String) -> [String] {
         for host in sharedHosts.sorted() {
             messages.append("host \(host) is also in connected profile '\(otherName)'; /etc/hosts will use whichever entry comes first.")
         }
+        for domain in sharedDomains(profile.resolvedDomains, other.resolvedDomains) {
+            messages.append("domain \(domain) is also in connected profile '\(otherName)'; it keeps resolving through that VPN's DNS.")
+        }
+    }
+    for domain in profile.resolvedDomains where resolverFileState(for: domain) == .foreign {
+        messages.append("\(resolverDirectory)/\(domain) wasn't written by lapin and stays as it is, so \(domain) won't use this VPN's DNS.")
     }
     return messages
 }
 
 /// The `openconnect` command line (without `sudo`) for the profile. The CLI and any future
 /// privileged helper must both build it here so they can't drift apart.
-public func openconnectArguments(for profile: Profile, hipReport: String?, user: String) -> [String] {
-    let script = ([profile.resolvedVpnSlicePath] + profile.routes + profile.hosts)
-        .map(shellQuote)
-        .joined(separator: " ")
+/// With `domains`, openconnect runs vpn-slice through `lapin __vpnc-script` (at `lapinPath`), which
+/// writes the resolver files as root first.
+public func openconnectArguments(for profile: Profile, named name: String, hipReport: String?, user: String, lapinPath: String) -> [String] {
+    var command = [profile.resolvedVpnSlicePath] + profile.routes + profile.hosts
+    if !profile.resolvedDomains.isEmpty {
+        command = [lapinPath, "__vpnc-script", name] + profile.resolvedDomains + ["--"] + command
+    }
+    let script = command.map(shellQuote).joined(separator: " ")
 
     var arguments = [
         profile.resolvedOpenconnectPath,

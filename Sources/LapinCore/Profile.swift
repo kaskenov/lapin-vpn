@@ -11,6 +11,8 @@ public struct Profile: Decodable {
     public let routes: [String]
     /// Exact hostnames resolved via the VPN's DNS at connect time, added to /etc/hosts and routed.
     public let hosts: [String]
+    /// Domains looked up through the VPN's DNS servers while connected (`/etc/resolver`).
+    public let domains: [String]?
 
     // Optional overrides; defaults are applied when omitted.
     public let `protocol`: String?
@@ -53,7 +55,7 @@ public struct Profile: Decodable {
         case host, username, keychainAccount, keychainService, routes, hosts
         case `protocol`, openconnectPath, vpnSlicePath, hipReport, reconnect, openconnectArguments, keepAlive
         case certificate, certificateKey, passwordCommand, notifications, onConnect, onDisconnect
-        case reconnectOnNetworkChange, mfa
+        case reconnectOnNetworkChange, mfa, domains
     }
 
     public var resolvedProtocol: String { `protocol` ?? "gp" }
@@ -63,6 +65,8 @@ public struct Profile: Decodable {
     public var resolvedNotifications: Bool { notifications ?? true }
     public var resolvedReconnectOnNetworkChange: Bool { reconnectOnNetworkChange ?? true }
     public var promptsForCode: Bool { mfa == "prompt" }
+    /// `domains` in lowercase without trailing dots; invalid entries are rejected when loading.
+    public var resolvedDomains: [String] { (domains ?? []).compactMap(normalizedDomain) }
 
     /// A host that only answers through the tunnel, to check it after wake or a network change:
     /// `keepAlive.host`, else the first entry of `hosts`. Route addresses aren't used: a subnet's
@@ -149,6 +153,12 @@ public func validateProfile(_ data: Data, file url: URL) throws -> (profile: Pro
     }
     if let route = profile.routes.first(where: { Network($0) == nil }) {
         throw LapinError("Invalid config \(url.path): route '\(route)' is not a subnet like 10.20.0.0/16 (put hostnames in 'hosts').")
+    }
+    if let domain = profile.domains?.first(where: { normalizedDomain($0) == nil }) {
+        throw LapinError("Invalid config \(url.path): domain '\(domain)' is not a domain name like company.com (no wildcards, no URLs).")
+    }
+    if Set(profile.resolvedDomains).count != profile.resolvedDomains.count {
+        throw LapinError("Invalid config \(url.path): domains lists the same domain twice.")
     }
     if let keepAlive = profile.keepAlive {
         if let interval = keepAlive.intervalMinutes, interval < 1 {
