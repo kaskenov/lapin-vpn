@@ -7,6 +7,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.8.0] - 2026-12-06
+
 ### Added
 
 - Split DNS: the profile key `domains` (`["company.com"]`) sends lookups for every name under those domains to the VPN's DNS servers while connected, through macOS's `/etc/resolver` files. Unlike `hosts`, names are resolved on every lookup, so new names and changed addresses just work. lapin never replaces resolver files it didn't write, warns when a connected profile has the same domain, shows each domain in `lapin status` (and `--verify`), and `lapin cleanup` removes files left by a crash.
