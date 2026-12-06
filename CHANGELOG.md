@@ -7,6 +7,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.9.2] - 2026-12-06
+
 ### Fixed
 
 - `lapin doctor`: being connected no longer counts as a warning (it only inflated the footer while looking like every check was `ok`). Connection state is the Profiles Status column.
