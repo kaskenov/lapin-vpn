@@ -7,6 +7,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Fixed
+
+- `lapin doctor`: being connected no longer counts as a warning (it only inflated the footer while looking like every check was `ok`). Connection state is the Profiles Status column.
+
+### Changed
+
+- `lapin doctor`: Profiles uses a PM2-style bordered table; real profile warnings/failures print under it. Include profiles with `domains` but empty `routes`/`hosts` get an explicit warning about DNS vs tunnel traffic.
+
 ## [0.9.1] - 2026-12-06
 
 ### Fixed

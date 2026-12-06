@@ -111,7 +111,7 @@ public struct DoctorSection: Encodable {
 }
 
 extension DoctorProfileReport: Encodable {
-    private enum CodingKeys: String, CodingKey { case name, gateway, valid, password, connected, findings }
+    private enum CodingKeys: String, CodingKey { case name, gateway, valid, password, connected, background, findings }
 
     public func encode(to encoder: Encoder) throws {
         var container = encoder.container(keyedBy: CodingKeys.self)
@@ -123,6 +123,7 @@ extension DoctorProfileReport: Encodable {
             : passwordSaved ? .keychain : PasswordSource.none
         try container.encode(password, forKey: .password)
         try container.encode(connected, forKey: .connected)
+        try container.encode(background, forKey: .background)
         try container.encode(findings, forKey: .findings)
     }
 }

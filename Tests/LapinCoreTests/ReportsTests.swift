@@ -84,6 +84,19 @@ struct ReportEncodingTests {
         let first = try #require((encoded["profiles"] as? [[String: Any]])?.first)
         #expect(first["password"] as? String == "none")
         #expect(first["valid"] as? Bool == true)
+        #expect(first["background"] as? Bool == false)
+        #expect(first["connected"] as? Bool == false)
+    }
+
+    @Test func connectedIsNotAWarningFinding() {
+        let profile = DoctorProfileReport(
+            name: "work", gateway: "me@vpn.example.com", configOK: true, passwordSaved: true,
+            passwordFromCommand: false, connected: true, background: true, notes: [], findings: []
+        )
+        #expect(profile.statusLabel == "connected (background)")
+        let report = DoctorReport(sections: [], profiles: [profile])
+        #expect(report.warnings == 0)
+        #expect(report.failures == 0)
     }
 
     @Test func doctorReportHidesGatewayOfInvalidProfile() throws {

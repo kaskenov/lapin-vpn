@@ -34,12 +34,15 @@ public struct DoctorProfileReport {
     public let passwordSaved: Bool
     public let passwordFromCommand: Bool
     public let connected: Bool
+    /// True when connected via `lapin up -d`.
+    public let background: Bool
     public let notes: [String]
     public let findings: [DoctorLine]
 
     public init(
         name: String, gateway: String, configOK: Bool, passwordSaved: Bool,
-        passwordFromCommand: Bool, connected: Bool, notes: [String], findings: [DoctorLine]
+        passwordFromCommand: Bool, connected: Bool, background: Bool = false,
+        notes: [String], findings: [DoctorLine]
     ) {
         self.name = name
         self.gateway = gateway
@@ -47,8 +50,15 @@ public struct DoctorProfileReport {
         self.passwordSaved = passwordSaved
         self.passwordFromCommand = passwordFromCommand
         self.connected = connected
+        self.background = background
         self.notes = notes
         self.findings = findings
+    }
+
+    /// Session column for the Profiles table — not a warn/fail finding.
+    public var statusLabel: String {
+        guard connected else { return "—" }
+        return background ? "connected (background)" : "connected"
     }
 }
 
@@ -89,6 +99,11 @@ public func doctorProfileReport(named name: String) -> DoctorProfileReport {
         for domain in profile.resolvedVpnDnsDomains + profile.resolvedMacDnsDomains where resolverFileState(for: domain) == .foreign {
             note(.warn("\(resolverDirectory)/\(domain) belongs to another program; lapin leaves it, so \(domain) won't use lapin's DNS settings"))
         }
+        if profile.resolvedSplitMode == .include,
+           !profile.resolvedVpnDnsDomains.isEmpty,
+           profile.routes.isEmpty, profile.hosts.isEmpty {
+            note(.warn("domains set but routes and hosts are empty; names resolve via VPN DNS but traffic may not use the tunnel"))
+        }
         // passwordCommand isn't run here: it may prompt, unlock a vault, or be slow.
         let passwordFromCommand = profile.passwordCommand != nil
         let passwordSaved = !passwordFromCommand && hasPassword(for: profile)
@@ -96,9 +111,7 @@ public func doctorProfileReport(named name: String) -> DoctorProfileReport {
             note(.warn("no keychain password; 'lapin \(name)' will ask for it, or run 'lapin password \(name)'"))
         }
         let connected = isConnected(named: name)
-        if connected {
-            note(.warn(readSessionState(named: name)?.background == true ? "connected in the background" : "connected in another terminal"))
-        }
+        let background = connected && (readSessionState(named: name)?.background == true)
         return DoctorProfileReport(
             name: name,
             gateway: gateway,
@@ -106,18 +119,21 @@ public func doctorProfileReport(named name: String) -> DoctorProfileReport {
             passwordSaved: passwordSaved,
             passwordFromCommand: passwordFromCommand,
             connected: connected,
+            background: background,
             notes: notes,
             findings: findings
         )
     } catch {
         note(.fail("\(error)"))
+        let connected = isConnected(named: name)
         return DoctorProfileReport(
             name: name,
             gateway: "—",
             configOK: false,
             passwordSaved: false,
             passwordFromCommand: false,
-            connected: isConnected(named: name),
+            connected: connected,
+            background: connected && (readSessionState(named: name)?.background == true),
             notes: notes,
             findings: findings
         )

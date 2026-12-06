@@ -4,43 +4,49 @@ import LapinCore
 extension DoctorLine {
     func emit() {
         switch self {
-        case .ok(let message): Swift.print("  ok     \(message)")
-        case .warn(let message): Swift.print("  warn   \(message)")
-        case .fail(let message): Swift.print("  fail   \(message)")
+        case .ok(let message):
+            print("  \(colorize("ok", "32"))     \(message)")
+        case .warn(let message):
+            print("  \(colorize("warn", "33"))   \(message)")
+        case .fail(let message):
+            print("  \(colorize("fail", "31"))   \(message)")
         }
     }
 }
 
 func printDoctorProfileTable(_ reports: [DoctorProfileReport]) {
-    let headers = ["Profile", "Gateway", "Config", "Password", "Status", "Notes"]
-    var rows: [[String]] = reports.map { report in
+    let headers = ["Profile", "Gateway", "Config", "Password", "Status"]
+    let rows: [[String]] = reports.map { report in
         let password = !report.configOK ? "—"
             : report.passwordFromCommand ? "command"
             : report.passwordSaved ? "yes" : "no"
-        let status = report.connected ? "connected" : "—"
-        let notes = report.notes.isEmpty ? "—" : report.notes.joined(separator: "; ")
         return [
             report.name,
             report.gateway,
             report.configOK ? "ok" : "invalid",
             password,
-            status,
-            notes,
+            report.statusLabel,
         ]
     }
-    rows.insert(headers, at: 0)
-    let columnCount = headers.count
-    var widths = [Int](repeating: 0, count: columnCount)
-    for column in 0..<columnCount {
-        widths[column] = rows.map { $0[column].count }.max() ?? 0
-    }
-    for row in rows {
-        let padded = (0..<columnCount).map { column -> String in
-            let cell = row[column]
-            if column == columnCount - 1 { return cell }
-            return cell.padding(toLength: widths[column], withPad: " ", startingAt: 0)
+    printBorderedTable(headers: headers, rows: rows) { _, column, cell in
+        switch column {
+        case 2 where cell == "ok":
+            return colorize(cell, "32")
+        case 2 where cell == "invalid":
+            return colorize(cell, "31")
+        case 4 where cell.hasPrefix("connected"):
+            return colorize(cell, "32")
+        default:
+            return cell
         }
-        print("  " + padded.joined(separator: "  "))
+    }
+
+    for report in reports where !report.findings.isEmpty {
+        print("")
+        print("  \(report.name)")
+        for finding in report.findings {
+            finding.emit()
+        }
     }
 }
 
@@ -166,7 +172,7 @@ func runDoctor(json: Bool) throws -> Int32 {
         return ExitCode.failure
     }
     if warnings > 0 {
-        print("\(warnings) warning\(warnings == 1 ? "" : "s"); ready to connect.")
+        print("\(warnings) warning\(warnings == 1 ? "" : "s").")
     } else {
         print("All checks passed.")
     }
