@@ -48,7 +48,7 @@
       "minLength": 1
     },
     "routes": {
-      "description": "Subnets to send through the VPN: IPv4/IPv6 CIDR like 10.20.0.0/16, or a single IP. Hostnames go in 'hosts'.",
+      "description": "Include mode: subnets to send through the VPN: IPv4/IPv6 CIDR like 10.20.0.0/16, or a single IP. Hostnames go in 'hosts'.",
       "type": "array",
       "items": {
         "type": "string",
@@ -58,7 +58,7 @@
       }
     },
     "hosts": {
-      "description": "Exact hostnames to resolve with the VPN's DNS when connecting. Each is added to /etc/hosts and routed through the VPN. No wildcards. Can be [].",
+      "description": "Include mode: exact hostnames to resolve with the VPN's DNS when connecting. Each is added to /etc/hosts and routed through the VPN. No wildcards. Can be [].",
       "type": "array",
       "items": {
         "type": "string",
@@ -68,7 +68,7 @@
       }
     },
     "domains": {
-      "description": "Domains looked up through the VPN's DNS servers while connected, including every name under them (company.com covers jira.company.com). lapin writes /etc/resolver/<domain> on connect and removes it on disconnect. The addresses the names resolve to still need to be in routes.",
+      "description": "Include mode: domains looked up through the VPN's DNS servers while connected, including every name under them (company.com covers jira.company.com). lapin writes /etc/resolver/<domain> on connect and removes it on disconnect. The addresses the names resolve to still need to be in routes.",
       "type": "array",
       "uniqueItems": true,
       "items": {
@@ -80,15 +80,49 @@
         ]
       }
     },
-    "domainsExclude": {
-      "description": "Names under domains that keep using the Mac's normal DNS. lapin writes a more specific /etc/resolver/<name> file so macOS prefers it over the parent domain. Typical use: the VPN gateway itself (vpn.company.com under company.com).",
+    "splitMode": {
+      "description": "Which list set is active. \"include\" (default) uses routes/hosts/domains through the VPN. \"exclude\" sends everything through the VPN except excludeRoutes/excludeHosts/excludeDomains.",
+      "type": "string",
+      "default": "include",
+      "enum": [
+        "include",
+        "exclude"
+      ]
+    },
+    "systemDnsForGateway": {
+      "description": "Resolve the gateway hostname via the Mac's DNS while connected. lapin writes a more specific /etc/resolver/<gateway> file so macOS prefers it over a parent domain in domains. Use when the gateway sits under domains (e.g. vpn.company.com under company.com).",
+      "type": "boolean",
+      "default": false
+    },
+    "excludeRoutes": {
+      "description": "Exclude mode: subnets that bypass the VPN (vpn-slice %CIDR). Ignored when splitMode is include.",
+      "type": "array",
+      "items": {
+        "type": "string",
+        "examples": [
+          "192.168.0.0/16"
+        ]
+      }
+    },
+    "excludeHosts": {
+      "description": "Exclude mode: hostnames resolved with the Mac's DNS at connect time; their addresses bypass the VPN. CDN/multi-IP names can drift. Ignored when splitMode is include.",
+      "type": "array",
+      "items": {
+        "type": "string",
+        "examples": [
+          "printer.local"
+        ]
+      }
+    },
+    "excludeDomains": {
+      "description": "Exclude mode: domains that keep the Mac's DNS (/etc/resolver) and whose apex addresses (looked up at connect) bypass the VPN. Subdomains added later may still go through the tunnel until reconnect. Ignored when splitMode is include.",
       "type": "array",
       "uniqueItems": true,
       "items": {
         "type": "string",
         "pattern": "^[A-Za-z0-9_]([A-Za-z0-9_-]*[A-Za-z0-9_])?(\\.[A-Za-z0-9_]([A-Za-z0-9_-]*[A-Za-z0-9_])?)*\\.?$",
         "examples": [
-          "vpn.company.com"
+          "youtube.com"
         ]
       }
     },

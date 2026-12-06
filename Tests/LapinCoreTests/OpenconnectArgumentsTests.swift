@@ -65,11 +65,35 @@ struct OpenconnectArgumentsTests {
         #expect(script == "'/bin/lapin' '__vpnc-script' 'work' 'corp.example.com' '--' \(shellQuote(defaultVpnSlicePath)) '10.0.0.0/8'")
     }
 
-    @Test func domainsExcludeArePassedToTheScript() throws {
-        let profile = try decodeProfile(#""domains": ["corp.com"], "domainsExclude": ["vpn.corp.com"]"#)
+    @Test func systemDnsForGatewayIsPassedAsExclude() throws {
+        let profile = try decodeProfile(#""domains": ["example.com"], "systemDnsForGateway": true"#)
         let arguments = openconnectArguments(for: profile, named: "work", hipReport: nil, user: "me", lapinPath: "/bin/lapin")
         let script = arguments[arguments.firstIndex(of: "-s")! + 1]
-        #expect(script == "'/bin/lapin' '__vpnc-script' 'work' 'corp.com' '--exclude' 'vpn.corp.com' '--' \(shellQuote(defaultVpnSlicePath)) '10.0.0.0/8'")
+        #expect(script == "'/bin/lapin' '__vpnc-script' 'work' 'example.com' '--exclude' 'vpn.example.com' '--' \(shellQuote(defaultVpnSlicePath)) '10.0.0.0/8'")
+    }
+
+    @Test func excludeModeBuildsFullTunnelWithBypasses() throws {
+        let profile = try decodeProfile(#""splitMode": "exclude", "excludeRoutes": ["192.168.0.0/16"], "excludeHosts": ["printer.local"], "excludeDomains": ["youtube.com"]"#)
+        let arguments = openconnectArguments(
+            for: profile, named: "work", hipReport: nil, user: "me", lapinPath: "/bin/lapin",
+            resolve: { host in
+                switch host {
+                case "printer.local": return ["10.0.0.50"]
+                case "youtube.com": return ["1.2.3.4", "2001:db8::1"]
+                default: return []
+                }
+            }
+        )
+        let script = arguments[arguments.firstIndex(of: "-s")! + 1]
+        let vpnSlice = shellQuote(defaultVpnSlicePath)
+        #expect(script == "'/bin/lapin' '__vpnc-script' 'work' '--exclude' 'youtube.com' '--' \(vpnSlice) '--route-internal' '--route-splits' '--no-host-names' '0.0.0.0/0' '::/0' '%192.168.0.0/16' '%10.0.0.50' '%1.2.3.4' '%2001:db8::1'")
+    }
+
+    @Test func excludeModeWithoutDnsSkipsVpncScript() throws {
+        let profile = try decodeProfile(#""splitMode": "exclude", "excludeRoutes": ["10.0.0.0/8"]"#)
+        let arguments = openconnectArguments(for: profile, named: "work", hipReport: nil, user: "me", lapinPath: "/bin/lapin", resolve: { _ in [] })
+        let script = arguments[arguments.firstIndex(of: "-s")! + 1]
+        #expect(script == "\(shellQuote(defaultVpnSlicePath)) '--route-internal' '--route-splits' '--no-host-names' '0.0.0.0/0' '::/0' '%10.0.0.0/8'")
     }
 }
 

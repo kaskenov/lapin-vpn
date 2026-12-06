@@ -38,7 +38,7 @@ complete -c lapin -n __fish_use_subcommand -s v -l version -d 'Show the version'
 
 complete -c lapin -n __lapin_needs_profile -a '(__lapin_profiles)' -d Profile
 complete -c lapin -n '__fish_seen_subcommand_from create edit' -l from-json -r -d 'Write the profile from JSON (- for stdin)'
-complete -c lapin -n '__fish_seen_subcommand_from set unset; and test (count (commandline -opc)) -eq 3' -a 'gateway username keychainService keychainAccount routes hosts domains domainsExclude protocol openconnectPath vpnSlicePath hipReport reconnect reconnectOnNetworkChange mfa openconnectArguments keepAlive.host keepAlive.intervalMinutes passwordCommand onConnect onDisconnect notifications certificate certificateKey' -d Key
+complete -c lapin -n '__fish_seen_subcommand_from set unset; and test (count (commandline -opc)) -eq 3' -a 'gateway username keychainService keychainAccount routes hosts domains splitMode systemDnsForGateway excludeRoutes excludeHosts excludeDomains protocol openconnectPath vpnSlicePath hipReport reconnect reconnectOnNetworkChange mfa openconnectArguments keepAlive.host keepAlive.intervalMinutes passwordCommand onConnect onDisconnect notifications certificate certificateKey' -d Key
 complete -c lapin -n '__fish_seen_subcommand_from password' -l stdin -d 'Read the password from stdin'
 complete -c lapin -n '__fish_seen_subcommand_from otp' -l stdin -d 'Read the code from stdin'
 complete -c lapin -n '__fish_seen_subcommand_from status' -l verify -d 'Fail unless everything goes through the tunnel'

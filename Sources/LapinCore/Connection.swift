@@ -49,30 +49,81 @@ public func conflicts(with profile: Profile, named name: String) -> [String] {
                 messages.append("route \(route) overlaps \(otherRoute) from connected profile '\(otherName)'; traffic in the overlap goes through whichever tunnel connected last.")
             }
         }
+        if profile.resolvedSplitMode == .exclude || other.resolvedSplitMode == .exclude {
+            messages.append("'\(otherName)' is already connected; exclude mode installs a default route through the VPN and will take over other traffic.")
+        }
         let sharedHosts = Set(profile.hosts.map { $0.lowercased() }).intersection(other.hosts.map { $0.lowercased() })
         for host in sharedHosts.sorted() {
             messages.append("host \(host) is also in connected profile '\(otherName)'; /etc/hosts will use whichever entry comes first.")
         }
-        for domain in sharedDomains(profile.resolvedDomains, other.resolvedDomains) {
+        for domain in sharedDomains(profile.resolvedVpnDnsDomains, other.resolvedVpnDnsDomains) {
             messages.append("domain \(domain) is also in connected profile '\(otherName)'; it keeps resolving through that VPN's DNS.")
         }
     }
-    for domain in profile.resolvedDomains + profile.resolvedDomainsExclude where resolverFileState(for: domain) == .foreign {
+    for domain in profile.resolvedVpnDnsDomains + profile.resolvedMacDnsDomains where resolverFileState(for: domain) == .foreign {
         messages.append("\(resolverDirectory)/\(domain) wasn't written by lapin and stays as it is.")
     }
     return messages
 }
 
+/// vpn-slice argv for the profile's active split mode. `resolve` looks up exclude hosts/domains
+/// with the Mac's DNS so their addresses can be passed as `%ip` bypasses.
+public func vpnSliceArguments(
+    for profile: Profile,
+    resolve: (String) -> [String] = resolveHostAddresses
+) -> [String] {
+    switch profile.resolvedSplitMode {
+    case .include:
+        return [profile.resolvedVpnSlicePath] + profile.routes + profile.hosts
+    case .exclude:
+        var arguments = [
+            profile.resolvedVpnSlicePath,
+            "--route-internal",
+            "--route-splits",
+            "--no-host-names",
+            "0.0.0.0/0",
+            "::/0",
+        ]
+        for route in profile.resolvedExcludeRoutes {
+            arguments.append("%\(route)")
+        }
+        for host in profile.resolvedExcludeHosts {
+            if Network(host) != nil {
+                arguments.append("%\(host)")
+            } else {
+                for address in resolve(host) {
+                    arguments.append("%\(address)")
+                }
+            }
+        }
+        for domain in profile.resolvedExcludeDomains {
+            for address in resolve(domain) {
+                arguments.append("%\(address)")
+            }
+        }
+        return arguments
+    }
+}
+
 /// The `openconnect` command line (without `sudo`) for the profile. The CLI and any future
 /// privileged helper must both build it here so they can't drift apart.
-/// With `domains`, openconnect runs vpn-slice through `lapin __vpnc-script` (at `lapinPath`), which
-/// writes the resolver files as root first.
-public func openconnectArguments(for profile: Profile, named name: String, hipReport: String?, user: String, lapinPath: String) -> [String] {
-    var command = [profile.resolvedVpnSlicePath] + profile.routes + profile.hosts
-    if !profile.resolvedDomains.isEmpty {
-        var script = [lapinPath, "__vpnc-script", name] + profile.resolvedDomains
-        if !profile.resolvedDomainsExclude.isEmpty {
-            script += ["--exclude"] + profile.resolvedDomainsExclude
+/// With VPN or Mac DNS domains, openconnect runs vpn-slice through `lapin __vpnc-script`
+/// (at `lapinPath`), which writes the resolver files as root first.
+public func openconnectArguments(
+    for profile: Profile,
+    named name: String,
+    hipReport: String?,
+    user: String,
+    lapinPath: String,
+    resolve: (String) -> [String] = resolveHostAddresses
+) -> [String] {
+    var command = vpnSliceArguments(for: profile, resolve: resolve)
+    let vpnDomains = profile.resolvedVpnDnsDomains
+    let macDomains = profile.resolvedMacDnsDomains
+    if !vpnDomains.isEmpty || !macDomains.isEmpty {
+        var script = [lapinPath, "__vpnc-script", name] + vpnDomains
+        if !macDomains.isEmpty {
+            script += ["--exclude"] + macDomains
         }
         command = script + ["--"] + command
     }

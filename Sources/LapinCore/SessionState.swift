@@ -107,20 +107,33 @@ public final class SessionRecorder {
 }
 
 /// The utun interface that carries the profile: the one vpn-slice tagged the profile's hosts with in
-/// `/etc/hosts`, else the one the profile's first matching route goes through. With `candidates`,
-/// only those interfaces count.
+/// `/etc/hosts`, else the one the profile's first matching route goes through. In exclude mode, the
+/// default route on a new utun. With `candidates`, only those interfaces count.
 public func detectTunnelInterface(for profile: Profile, routes: [RouteEntry], hosts: [HostsEntry], candidates: Set<String>?) -> String? {
     func allowed(_ interface: String) -> Bool {
         interface.hasPrefix("utun") && (candidates?.contains(interface) ?? true)
     }
-    let wanted = Set(profile.hosts.map { $0.lowercased() })
-    for entry in hosts where allowed(entry.interface) && entry.names.contains(where: { wanted.contains($0.lowercased()) }) {
-        return entry.interface
-    }
-    for subnet in profile.routes.compactMap(Network.init) {
-        if let entry = route(for: subnet, in: routes), allowed(entry.interface) {
+    switch profile.resolvedSplitMode {
+    case .exclude:
+        for destination in ["0.0.0.0/0", "::/0"].compactMap(Network.init) {
+            if let entry = route(for: destination, in: routes), allowed(entry.interface) {
+                return entry.interface
+            }
+        }
+        if let sole = candidates, sole.count == 1, let interface = sole.first, allowed(interface) {
+            return interface
+        }
+        return nil
+    case .include:
+        let wanted = Set(profile.hosts.map { $0.lowercased() })
+        for entry in hosts where allowed(entry.interface) && entry.names.contains(where: { wanted.contains($0.lowercased()) }) {
             return entry.interface
         }
+        for subnet in profile.routes.compactMap(Network.init) {
+            if let entry = route(for: subnet, in: routes), allowed(entry.interface) {
+                return entry.interface
+            }
+        }
+        return nil
     }
-    return nil
 }

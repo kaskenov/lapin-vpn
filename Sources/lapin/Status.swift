@@ -96,7 +96,13 @@ private func printStatus(_ status: ProfileStatus) {
 
     var lines: [String] = []
     for route in status.routes {
-        let target = route.interface.map { "via \($0)" } ?? "no route"
+        let bypass = route.route.hasPrefix("%")
+        let target: String
+        if let interface = route.interface {
+            target = bypass ? (route.ok ? "bypass via \(interface)" : "still via \(interface)") : "via \(interface)"
+        } else {
+            target = "no route"
+        }
         lines.append("\(route.ok ? "✓" : "✗") \(route.route)  \(target)")
     }
     printSection("routes", lines, label: label)

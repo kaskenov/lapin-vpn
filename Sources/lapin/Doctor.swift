@@ -110,7 +110,10 @@ func doctorReport() -> DoctorReport {
     sections.append(hostsFile)
 
     let resolverFiles = lapinResolverFiles()
-    let usesDomains = profileNames().contains { (try? loadProfile(named: $0))?.domains?.isEmpty == false }
+    let usesDomains = profileNames().contains {
+        guard let profile = try? loadProfile(named: $0) else { return false }
+        return !profile.resolvedVpnDnsDomains.isEmpty || !profile.resolvedMacDnsDomains.isEmpty
+    }
     if usesDomains || !resolverFiles.isEmpty {
         var resolver = DoctorSection(title: resolverDirectory)
         let staleFiles = staleResolverFiles()

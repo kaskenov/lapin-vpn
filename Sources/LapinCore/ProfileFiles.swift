@@ -9,7 +9,8 @@ public struct ResolvedProfile: Encodable {
     public init(_ profile: Profile) { self.profile = profile }
 
     private enum Keys: String, CodingKey {
-        case gateway, username, keychainService, keychainAccount, routes, hosts, domains, domainsExclude
+        case gateway, username, keychainService, keychainAccount, routes, hosts, domains
+        case splitMode, systemDnsForGateway, excludeRoutes, excludeHosts, excludeDomains
         case `protocol`, openconnectPath, vpnSlicePath, hipReport, reconnect, openconnectArguments, keepAlive
         case certificate, certificateKey, passwordCommand, notifications, onConnect, onDisconnect
         case reconnectOnNetworkChange, mfa
@@ -29,7 +30,11 @@ public struct ResolvedProfile: Encodable {
         try container.encode(profile.routes, forKey: .routes)
         try container.encode(profile.hosts, forKey: .hosts)
         try container.encode(profile.resolvedDomains, forKey: .domains)
-        try container.encode(profile.resolvedDomainsExclude, forKey: .domainsExclude)
+        try container.encode(profile.resolvedSplitMode.rawValue, forKey: .splitMode)
+        try container.encode(profile.resolvedSystemDnsForGateway, forKey: .systemDnsForGateway)
+        try container.encode(profile.excludeRoutes ?? [], forKey: .excludeRoutes)
+        try container.encode(profile.excludeHosts ?? [], forKey: .excludeHosts)
+        try container.encode(profile.resolvedExcludeDomains, forKey: .excludeDomains)
         try container.encode(profile.resolvedProtocol, forKey: .protocol)
         try container.encode(profile.resolvedOpenconnectPath, forKey: .openconnectPath)
         try container.encode(profile.resolvedVpnSlicePath, forKey: .vpnSlicePath)

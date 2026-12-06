@@ -1,11 +1,11 @@
 import Foundation
 
 // Split DNS: while a profile with `domains` is connected, `/etc/resolver/<domain>` sends lookups
-// under that domain to the DNS servers the gateway pushed (see `man 5 resolver`). Names in
-// `domainsExclude` get a more specific resolver file with the Mac's normal DNS, so macOS prefers
-// them over the parent domain. openconnect runs `lapin __vpnc-script` as root before vpn-slice;
-// it writes the files on connect and removes them on disconnect. lapin's files start with
-// `# lapin <profile> <interface>`; other files are never touched.
+// under that domain to the DNS servers the gateway pushed (see `man 5 resolver`). When
+// `systemDnsForGateway` is on, the gateway hostname gets a more specific resolver file with the
+// Mac's normal DNS, so macOS prefers it over the parent domain. openconnect runs
+// `lapin __vpnc-script` as root before vpn-slice; it writes the files on connect and removes them
+// on disconnect. lapin's files start with `# lapin <profile> <interface>`; other files are never touched.
 
 public let resolverDirectory = "/etc/resolver"
 
@@ -159,21 +159,27 @@ public func writeResolverFiles(
     isConnected: (String) -> Bool = isConnected(named:)
 ) -> [String] {
     var messages: [String] = []
-    guard !nameservers.isEmpty else {
-        return ["the gateway sent no DNS servers, so \(domains.joined(separator: ", ")) resolve as before"]
+    let vpnDomains = domains.compactMap(normalizedDomain)
+    let excludes = exclude.compactMap(normalizedDomain)
+    if vpnDomains.isEmpty, excludes.isEmpty {
+        return []
+    }
+    if !vpnDomains.isEmpty, nameservers.isEmpty {
+        messages.append("the gateway sent no DNS servers, so \(vpnDomains.joined(separator: ", ")) resolve as before")
     }
     do {
         try FileManager.default.createDirectory(atPath: directory, withIntermediateDirectories: true)
     } catch {
         return ["could not create \(directory): \(error.localizedDescription)"]
     }
-    for domain in domains.compactMap(normalizedDomain) {
-        messages.append(writeOneResolverFile(
-            domain: domain, profile: profile, interface: interface, nameservers: nameservers, excluded: false,
-            in: directory, isConnected: isConnected
-        ))
+    if !vpnDomains.isEmpty, !nameservers.isEmpty {
+        for domain in vpnDomains {
+            messages.append(writeOneResolverFile(
+                domain: domain, profile: profile, interface: interface, nameservers: nameservers, excluded: false,
+                in: directory, isConnected: isConnected
+            ))
+        }
     }
-    let excludes = exclude.compactMap(normalizedDomain)
     if !excludes.isEmpty, systemNameservers.isEmpty {
         messages.append("could not read the Mac's DNS servers; \(excludes.joined(separator: ", ")) still use the VPN's DNS")
         return messages

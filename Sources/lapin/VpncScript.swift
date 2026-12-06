@@ -14,8 +14,8 @@ func runVpncScript(_ arguments: [String]) -> Int32 {
     let excludeIndex = before.firstIndex(of: "--exclude")
     let domains = excludeIndex.map { Array(before[..<$0]) } ?? before
     let exclude = excludeIndex.map { Array(before[($0 + 1)...]) } ?? []
-    guard !domains.isEmpty else {
-        fputs("lapin: usage: lapin __vpnc-script <profile> <domain>… [--exclude <name>…] -- <command…>\n", stderr)
+    guard !domains.isEmpty || !exclude.isEmpty else {
+        fputs("lapin: usage: lapin __vpnc-script <profile> [<domain>…] [--exclude <name>…] -- <command…>\n", stderr)
         return ExitCode.usage
     }
     let command = Array(arguments[(separator + 1)...])

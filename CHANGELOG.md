@@ -10,10 +10,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ### Changed
 
 - Profile key `host` is now `gateway` (the VPN server). `hosts` is unchanged. Existing profiles need the key renamed.
+- Gateway Mac DNS is `systemDnsForGateway` (bool), not a list. Profiles that used `domainsExclude` for the gateway should set `"systemDnsForGateway": true` and remove `domainsExclude`.
 
 ### Added
 
-- `domainsExclude`: names under `domains` that keep the Mac's normal DNS. lapin writes a more specific `/etc/resolver/<name>` file so the VPN gateway (or any other name) can stay off the VPN's DNS while the rest of the domain uses it. The gateway-under-domain warning suggests this when it applies.
+- `systemDnsForGateway`: while connected, resolve the gateway hostname via the Mac's DNS (more specific `/etc/resolver/<gateway>`). The gateway-under-domain warning suggests this when it applies.
+- `splitMode` (`include` default / `exclude`) with separate list sets. Exclude mode sends all traffic through the VPN except `excludeRoutes` / `excludeHosts` / `excludeDomains` ([#41](https://github.com/kaskenov/lapin-vpn/issues/41)).
 
 
 ## [0.8.0] - 2026-12-06

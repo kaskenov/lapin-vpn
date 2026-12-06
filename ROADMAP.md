@@ -46,9 +46,10 @@ Everything a front-end needs, and VPNs that don't occupy a terminal.
 
 - [#33](https://github.com/kaskenov/lapin-vpn/issues/33) Split DNS by domain with `/etc/resolver`
 
-## 0.9: Split DNS exclusions
+## 0.9: Split modes and gateway DNS
 
-- [#40](https://github.com/kaskenov/lapin-vpn/issues/40) Exclude names from split DNS (`domainsExclude`)
+- `systemDnsForGateway`: keep the gateway on the Mac's DNS under `domains`
+- [#41](https://github.com/kaskenov/lapin-vpn/issues/41) `splitMode` include/exclude with separate list sets (`excludeRoutes` / `excludeHosts` / `excludeDomains`)
 
 ## 1.0: GUI
 

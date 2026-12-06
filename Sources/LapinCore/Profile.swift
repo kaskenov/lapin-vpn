@@ -11,10 +11,18 @@ public struct Profile: Decodable {
     public let routes: [String]
     /// Exact hostnames resolved via the VPN's DNS at connect time, added to /etc/hosts and routed.
     public let hosts: [String]
-    /// Domains looked up through the VPN's DNS servers while connected (`/etc/resolver`).
+    /// Domains looked up through the VPN's DNS servers while connected (`/etc/resolver`). Include mode only.
     public let domains: [String]?
-    /// Names under `domains` that keep using the Mac's normal DNS (more specific `/etc/resolver` files).
-    public let domainsExclude: [String]?
+    /// `"include"` (default) or `"exclude"`. Exclude uses `excludeRoutes` / `excludeHosts` / `excludeDomains`.
+    public let splitMode: String?
+    /// Resolve the gateway hostname via the Mac's DNS while connected (more specific `/etc/resolver` file).
+    public let systemDnsForGateway: Bool?
+    /// Subnets that bypass the VPN when `splitMode` is `exclude` (reserved until exclude mode ships).
+    public let excludeRoutes: [String]?
+    /// Hostnames that bypass the VPN when `splitMode` is `exclude` (reserved until exclude mode ships).
+    public let excludeHosts: [String]?
+    /// Domains that bypass the VPN when `splitMode` is `exclude` (reserved until exclude mode ships).
+    public let excludeDomains: [String]?
 
     // Optional overrides; defaults are applied when omitted.
     public let `protocol`: String?
@@ -57,7 +65,13 @@ public struct Profile: Decodable {
         case gateway, username, keychainAccount, keychainService, routes, hosts
         case `protocol`, openconnectPath, vpnSlicePath, hipReport, reconnect, openconnectArguments, keepAlive
         case certificate, certificateKey, passwordCommand, notifications, onConnect, onDisconnect
-        case reconnectOnNetworkChange, mfa, domains, domainsExclude
+        case reconnectOnNetworkChange, mfa, domains, splitMode, systemDnsForGateway
+        case excludeRoutes, excludeHosts, excludeDomains
+    }
+
+    public enum SplitMode: String, CaseIterable {
+        case include
+        case exclude
     }
 
     public var resolvedProtocol: String { `protocol` ?? "gp" }
@@ -67,9 +81,35 @@ public struct Profile: Decodable {
     public var resolvedNotifications: Bool { notifications ?? true }
     public var resolvedReconnectOnNetworkChange: Bool { reconnectOnNetworkChange ?? true }
     public var promptsForCode: Bool { mfa == "prompt" }
+    public var resolvedSplitMode: SplitMode { SplitMode(rawValue: splitMode ?? "include") ?? .include }
+    public var resolvedSystemDnsForGateway: Bool { systemDnsForGateway ?? false }
     /// `domains` in lowercase without trailing dots; invalid entries are rejected when loading.
     public var resolvedDomains: [String] { (domains ?? []).compactMap(normalizedDomain) }
-    public var resolvedDomainsExclude: [String] { (domainsExclude ?? []).compactMap(normalizedDomain) }
+    public var resolvedExcludeRoutes: [String] { excludeRoutes ?? [] }
+    public var resolvedExcludeHosts: [String] { excludeHosts ?? [] }
+    public var resolvedExcludeDomains: [String] { (excludeDomains ?? []).compactMap(normalizedDomain) }
+    /// Gateway hostname when `systemDnsForGateway` is on; used for the more-specific Mac DNS resolver file.
+    public var resolvedSystemDnsNames: [String] {
+        guard resolvedSystemDnsForGateway, Network(gateway) == nil, let name = normalizedDomain(gateway) else { return [] }
+        return [name]
+    }
+    /// Domains that get Mac DNS resolver files while connected (gateway and/or exclude-mode domains).
+    public var resolvedMacDnsDomains: [String] {
+        switch resolvedSplitMode {
+        case .include:
+            return resolvedSystemDnsNames
+        case .exclude:
+            var names = resolvedExcludeDomains
+            for name in resolvedSystemDnsNames where !names.contains(name) {
+                names.append(name)
+            }
+            return names
+        }
+    }
+    /// Include-mode `domains` that use VPN DNS; empty in exclude mode.
+    public var resolvedVpnDnsDomains: [String] {
+        resolvedSplitMode == .include ? resolvedDomains : []
+    }
 
     /// A host that only answers through the tunnel, to check it after wake or a network change:
     /// `keepAlive.host`, else the first entry of `hosts`. Route addresses aren't used: a subnet's
@@ -163,19 +203,20 @@ public func validateProfile(_ data: Data, file url: URL) throws -> (profile: Pro
     if Set(profile.resolvedDomains).count != profile.resolvedDomains.count {
         throw LapinError("Invalid config \(url.path): domains lists the same domain twice.")
     }
-    if let domain = profile.domainsExclude?.first(where: { normalizedDomain($0) == nil }) {
-        throw LapinError("Invalid config \(url.path): domainsExclude entry '\(domain)' is not a domain name like vpn.company.com.")
+    if let mode = profile.splitMode, Profile.SplitMode(rawValue: mode) == nil {
+        throw LapinError("Invalid config \(url.path): splitMode must be \"include\" or \"exclude\" (got \"\(mode)\").")
     }
-    if Set(profile.resolvedDomainsExclude).count != profile.resolvedDomainsExclude.count {
-        throw LapinError("Invalid config \(url.path): domainsExclude lists the same name twice.")
+    if let route = profile.excludeRoutes?.first(where: { Network($0) == nil }) {
+        throw LapinError("Invalid config \(url.path): excludeRoutes entry '\(route)' is not a subnet like 10.20.0.0/16 (put hostnames in 'excludeHosts').")
     }
-    if !profile.resolvedDomainsExclude.isEmpty, profile.resolvedDomains.isEmpty {
-        throw LapinError("Invalid config \(url.path): domainsExclude needs domains.")
+    if let domain = profile.excludeDomains?.first(where: { normalizedDomain($0) == nil }) {
+        throw LapinError("Invalid config \(url.path): excludeDomains entry '\(domain)' is not a domain name like company.com.")
     }
-    for name in profile.resolvedDomainsExclude {
-        guard domain(containing: name, in: profile.resolvedDomains) != nil else {
-            throw LapinError("Invalid config \(url.path): domainsExclude entry '\(name)' is not under any of domains.")
-        }
+    if Set(profile.resolvedExcludeDomains).count != profile.resolvedExcludeDomains.count {
+        throw LapinError("Invalid config \(url.path): excludeDomains lists the same domain twice.")
+    }
+    if profile.resolvedSystemDnsForGateway, Network(profile.gateway) != nil || normalizedDomain(profile.gateway) == nil {
+        throw LapinError("Invalid config \(url.path): systemDnsForGateway needs a hostname gateway, not an IP address.")
     }
     if let keepAlive = profile.keepAlive {
         if let interval = keepAlive.intervalMinutes, interval < 1 {
@@ -200,9 +241,30 @@ public func validateProfile(_ data: Data, file url: URL) throws -> (profile: Pro
         }
     }
     var warnings = unknownProfileKeys(in: data).map { "unknown key '\($0)' in \(url.lastPathComponent)" }
-    if let matched = domain(containing: profile.gateway, in: profile.resolvedDomains),
-       domain(containing: profile.gateway, in: profile.resolvedDomainsExclude) == nil {
-        warnings.append("the gateway \(profile.gateway) is under domain \(matched), so while connected it's looked up through the VPN's DNS too; add it to domainsExclude to keep the Mac's DNS")
+    switch profile.resolvedSplitMode {
+    case .include:
+        let gatewayUnderDomains = domain(containing: profile.gateway, in: profile.resolvedDomains)
+        if let matched = gatewayUnderDomains, !profile.resolvedSystemDnsForGateway {
+            warnings.append("the gateway \(profile.gateway) is under domain \(matched), so while connected it's looked up through the VPN's DNS too; set systemDnsForGateway to true to keep the Mac's DNS")
+        }
+        if profile.resolvedSystemDnsForGateway, gatewayUnderDomains == nil {
+            warnings.append("systemDnsForGateway is set, but the gateway \(profile.gateway) is not under domains, so it already uses the Mac's DNS")
+        }
+        if !(profile.excludeRoutes ?? []).isEmpty || !(profile.excludeHosts ?? []).isEmpty || !(profile.excludeDomains ?? []).isEmpty {
+            warnings.append("excludeRoutes/excludeHosts/excludeDomains are ignored while splitMode is include")
+        }
+    case .exclude:
+        if !profile.routes.isEmpty || !profile.hosts.isEmpty || !(profile.domains ?? []).isEmpty {
+            warnings.append("routes/hosts/domains are ignored while splitMode is exclude")
+        }
+        if profile.resolvedSystemDnsForGateway,
+           domain(containing: profile.gateway, in: profile.resolvedExcludeDomains) != nil {
+            warnings.append("systemDnsForGateway is redundant: the gateway is already under excludeDomains")
+        }
+        if profile.resolvedExcludeHosts.isEmpty, profile.resolvedExcludeDomains.isEmpty,
+           profile.resolvedExcludeRoutes.isEmpty {
+            warnings.append("exclude mode with empty exclude lists sends all traffic through the VPN")
+        }
     }
     return (profile, warnings)
 }

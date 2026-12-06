@@ -56,27 +56,51 @@ struct DomainValidationTests {
         }
     }
 
-    @Test func rejectsExcludeOutsideDomains() throws {
-        try withSavedProfile(#""domainsExclude": ["vpn.corp.com"]"#) { name in
-            #expect(throws: LapinError.self) { try loadProfile(named: name) }
-        }
-        try withSavedProfile(#""domains": ["corp.com"], "domainsExclude": ["other.com"]"#) { name in
-            #expect(throws: LapinError.self) { try loadProfile(named: name) }
-        }
-        try withSavedProfile(#""domains": ["corp.com"], "domainsExclude": ["vpn.corp.com"]"#) { name in
+    @Test func systemDnsForGatewayNamesTheGateway() throws {
+        try withSavedProfile(#""domains": ["example.com"], "systemDnsForGateway": true"#) { name in
             let profile = try loadProfile(named: name)
-            #expect(profile.resolvedDomainsExclude == ["vpn.corp.com"])
+            #expect(profile.resolvedSystemDnsNames == ["vpn.example.com"])
+        }
+        let name = "lapin-test-\(UUID().uuidString.prefix(8))"
+        let url = try profileURL(named: name)
+        try FileManager.default.createDirectory(at: configDirectory, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: url) }
+        try Data("""
+        {
+          "gateway": "10.0.0.1", "username": "user",
+          "keychainService": "lapin.test", "keychainAccount": "user",
+          "routes": ["10.0.0.0/8"], "hosts": [], "systemDnsForGateway": true
+        }
+        """.utf8).write(to: url)
+        #expect(throws: LapinError.self) { try loadProfile(named: name) }
+    }
+
+    @Test func acceptsExcludeSplitMode() throws {
+        try withSavedProfile(#""splitMode": "exclude", "excludeRoutes": ["192.168.0.0/16"], "excludeDomains": ["YouTube.com."]"#) { name in
+            let profile = try loadProfile(named: name)
+            #expect(profile.resolvedSplitMode == .exclude)
+            #expect(profile.resolvedExcludeRoutes == ["192.168.0.0/16"])
+            #expect(profile.resolvedExcludeDomains == ["youtube.com"])
+            #expect(profile.resolvedVpnDnsDomains.isEmpty)
+            #expect(profile.resolvedMacDnsDomains == ["youtube.com"])
+        }
+        try withSavedProfile(#""splitMode": "nope""#) { name in
+            #expect(throws: LapinError.self) { try loadProfile(named: name) }
         }
     }
 
-    @Test func gatewayWarningSkippedWhenExcluded() throws {
+    @Test func gatewayWarningUsesSystemDnsForGateway() throws {
         try withSavedProfile(#""domains": ["example.com"]"#) { name in
             let warnings = try loadProfileWithWarnings(named: name).warnings
-            #expect(warnings.contains { $0.contains("vpn.example.com") && $0.contains("domainsExclude") })
+            #expect(warnings.contains { $0.contains("vpn.example.com") && $0.contains("systemDnsForGateway") })
         }
-        try withSavedProfile(#""domains": ["example.com"], "domainsExclude": ["vpn.example.com"]"#) { name in
+        try withSavedProfile(#""domains": ["example.com"], "systemDnsForGateway": true"#) { name in
             let warnings = try loadProfileWithWarnings(named: name).warnings
-            #expect(!warnings.contains { $0.contains("vpn.example.com") && $0.contains("DNS") })
+            #expect(!warnings.contains { $0.contains("vpn.example.com") && $0.contains("looked up") })
+        }
+        try withSavedProfile(#""systemDnsForGateway": true"#) { name in
+            let warnings = try loadProfileWithWarnings(named: name).warnings
+            #expect(warnings.contains { $0.contains("systemDnsForGateway") && $0.contains("already") })
         }
     }
 
@@ -163,7 +187,7 @@ struct ResolverFileTests {
     }
 }
 
-struct DomainsExcludeTests {
+struct SystemDnsForGatewayTests {
     @Test func writesMoreSpecificSystemResolver() throws {
         try withResolverDirectory { directory in
             let messages = writeResolverFiles(
@@ -257,19 +281,38 @@ struct DomainStatusTests {
         #expect(try status(.lapin(ResolverFile(domain: "corp.com", profile: "work", interface: "utun5", nameservers: ["192.168.1.1"])))?.problem == .route)
     }
 
-    @Test func excludedUsesSystemDNS() throws {
-        let profile = try decodeProfile(#""domains": ["corp.com"], "domainsExclude": ["vpn.corp.com"]"#)
+    @Test func systemDnsForGatewayUsesSystemDNS() throws {
+        let profile = try decodeProfile(#""domains": ["example.com"], "systemDnsForGateway": true"#)
         let state = SessionState(pid: 7, startedAt: Date(), sessionStartedAt: Date(), interface: "utun5")
         let status = profileStatus(
             named: "work", profile: profile, state: state, routes: routes, hosts: [],
             interfaceExists: { _ in true }, interfaceAddress: { _ in nil },
             resolverFile: { domain in
-                domain == "vpn.corp.com"
+                domain == "vpn.example.com"
                     ? .lapin(ResolverFile(domain: domain, profile: "work", interface: "utun5", nameservers: ["1.1.1.1"]))
                     : .lapin(ResolverFile(domain: domain, profile: "work", interface: "utun5", nameservers: ["10.120.10.2"]))
             }
         )
+        #expect(status.domains.map(\.domain) == ["example.com", "vpn.example.com"])
         #expect(status.domains.map(\.excluded) == [false, true])
         #expect(status.domains.map(\.ok) == [true, true])
+    }
+
+    @Test func excludeModeChecksDefaultAndBypassRoutes() throws {
+        let profile = try decodeProfile(#""splitMode": "exclude", "excludeRoutes": ["192.168.1.0/24"]"#)
+        let state = SessionState(pid: 7, startedAt: Date(), sessionStartedAt: Date(), interface: "utun5")
+        let table = parseRoutingTable("""
+            Internet:
+            Destination        Gateway            Flags        Netif
+            default            link#1             UGSc         utun5
+            192.168.1          link#2             UCS          en0
+            """)
+        let status = profileStatus(
+            named: "work", profile: profile, state: state, routes: table, hosts: [],
+            interfaceExists: { _ in true }, interfaceAddress: { _ in "10.0.0.2" }
+        )
+        #expect(status.routes.map(\.route) == ["0.0.0.0/0", "%192.168.1.0/24"])
+        #expect(status.routes.map(\.ok) == [true, true])
+        #expect(status.verified)
     }
 }

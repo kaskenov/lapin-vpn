@@ -60,7 +60,7 @@ public struct DomainStatus: Encodable, Equatable {
     public let nameservers: [String]
     /// Why the resolver file isn't right; nil when it is.
     public let problem: DomainProblem?
-    /// A `domainsExclude` name: should use the Mac's DNS, not the VPN's.
+    /// Gateway (or other) name with Mac DNS via `systemDnsForGateway`: should not use the VPN's DNS.
     public let excluded: Bool
     public var ok: Bool { problem == nil }
 
@@ -170,10 +170,6 @@ public func profileStatus(
     status.interface = interface
     status.address = interface.flatMap(interfaceAddress)
 
-    status.routes = profile.routes.map { written in
-        let routed = Network(written).flatMap { route(for: $0, in: routes) }?.interface
-        return RouteStatus(route: written, interface: routed, ok: interface != nil && routed == interface)
-    }
     func domainStatus(_ domain: String, excluded: Bool) -> DomainStatus {
         guard case .lapin(let file) = resolverFile(domain) else {
             return DomainStatus(
@@ -187,7 +183,7 @@ public func profileStatus(
         } else if file.interface != interface {
             problem = .interface
         } else if excluded {
-            // Excluded names must not use the VPN's DNS servers.
+            // Mac-DNS names must not use nameservers routed through the tunnel.
             problem = file.nameservers.contains(where: {
                 Network($0).flatMap { route(for: $0, in: routes) }?.interface == interface
             }) ? .route : nil
@@ -198,19 +194,47 @@ public func profileStatus(
         }
         return DomainStatus(domain: domain, nameservers: file.nameservers, problem: problem, excluded: excluded)
     }
-    status.domains = profile.resolvedDomains.map { domainStatus($0, excluded: false) }
-        + profile.resolvedDomainsExclude.map { domainStatus($0, excluded: true) }
-    guard let interface else {
-        status.missingHosts = profile.hosts
-        return status
+
+    switch profile.resolvedSplitMode {
+    case .include:
+        status.routes = profile.routes.map { written in
+            let routed = Network(written).flatMap { route(for: $0, in: routes) }?.interface
+            return RouteStatus(route: written, interface: routed, ok: interface != nil && routed == interface)
+        }
+        status.domains = profile.resolvedVpnDnsDomains.map { domainStatus($0, excluded: false) }
+            + profile.resolvedMacDnsDomains.map { domainStatus($0, excluded: true) }
+        guard let interface else {
+            status.missingHosts = profile.hosts
+            return status
+        }
+        let tunnelHosts = hosts.filter { $0.interface == interface }
+        status.hosts = tunnelHosts.map { entry in
+            let routed = Network(entry.address).flatMap { route(for: $0, in: routes) }?.interface
+            return HostStatus(address: entry.address, names: entry.names, interface: routed, ok: routed == interface)
+        }
+        let listed = Set(tunnelHosts.flatMap(\.names).map { $0.lowercased() })
+        status.missingHosts = profile.hosts.filter { !listed.contains($0.lowercased()) }
+    case .exclude:
+        var routeStatuses: [RouteStatus] = []
+        if let defaultV4 = Network("0.0.0.0/0") {
+            let routed = route(for: defaultV4, in: routes)?.interface
+            routeStatuses.append(RouteStatus(
+                route: "0.0.0.0/0", interface: routed, ok: interface != nil && routed == interface
+            ))
+        }
+        for written in profile.resolvedExcludeRoutes {
+            let routed = Network(written).flatMap { route(for: $0, in: routes) }?.interface
+            // Bypass: traffic for the exclude must not go through the tunnel.
+            routeStatuses.append(RouteStatus(
+                route: "%\(written)", interface: routed,
+                ok: interface != nil && routed != nil && routed != interface
+            ))
+        }
+        status.routes = routeStatuses
+        status.domains = profile.resolvedMacDnsDomains.map { domainStatus($0, excluded: true) }
+        status.hosts = []
+        status.missingHosts = []
     }
-    let tunnelHosts = hosts.filter { $0.interface == interface }
-    status.hosts = tunnelHosts.map { entry in
-        let routed = Network(entry.address).flatMap { route(for: $0, in: routes) }?.interface
-        return HostStatus(address: entry.address, names: entry.names, interface: routed, ok: routed == interface)
-    }
-    let listed = Set(tunnelHosts.flatMap(\.names).map { $0.lowercased() })
-    status.missingHosts = profile.hosts.filter { !listed.contains($0.lowercased()) }
     return status
 }
 

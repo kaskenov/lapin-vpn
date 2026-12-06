@@ -9,11 +9,11 @@ public enum ProfileValueKind: Equatable {
 public func valueKind(of key: Profile.CodingKeys) -> ProfileValueKind? {
     switch key {
     case .gateway, .username, .keychainAccount, .keychainService, .protocol, .openconnectPath, .vpnSlicePath,
-         .hipReport, .passwordCommand, .onConnect, .onDisconnect, .certificate, .certificateKey, .mfa:
+         .hipReport, .passwordCommand, .onConnect, .onDisconnect, .certificate, .certificateKey, .mfa, .splitMode:
         return .string
-    case .reconnect, .notifications, .reconnectOnNetworkChange:
+    case .reconnect, .notifications, .reconnectOnNetworkChange, .systemDnsForGateway:
         return .bool
-    case .routes, .hosts, .domains, .domainsExclude, .openconnectArguments:
+    case .routes, .hosts, .domains, .excludeRoutes, .excludeHosts, .excludeDomains, .openconnectArguments:
         return .strings
     case .keepAlive:
         return nil

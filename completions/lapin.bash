@@ -33,7 +33,7 @@ _lapin() {
             ;;
         set|unset)
             [ "$COMP_CWORD" -eq 2 ] && COMPREPLY=( $(compgen -W "$(_lapin_profiles)" -- "$cur") )
-            [ "$COMP_CWORD" -eq 3 ] && COMPREPLY=( $(compgen -W "gateway username keychainService keychainAccount routes hosts domains domainsExclude protocol openconnectPath vpnSlicePath hipReport reconnect reconnectOnNetworkChange mfa openconnectArguments keepAlive.host keepAlive.intervalMinutes passwordCommand onConnect onDisconnect notifications certificate certificateKey" -- "$cur") )
+            [ "$COMP_CWORD" -eq 3 ] && COMPREPLY=( $(compgen -W "gateway username keychainService keychainAccount routes hosts domains splitMode systemDnsForGateway excludeRoutes excludeHosts excludeDomains protocol openconnectPath vpnSlicePath hipReport reconnect reconnectOnNetworkChange mfa openconnectArguments keepAlive.host keepAlive.intervalMinutes passwordCommand onConnect onDisconnect notifications certificate certificateKey" -- "$cur") )
             ;;
         connect|up|show)
             case "$cur" in
