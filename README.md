@@ -143,6 +143,7 @@ Scripts and front-ends: `--json` on `list`, `show`, `status`, and `doctor` print
 | `routes` | yes | Subnets to send through the VPN: IPv4/IPv6 CIDR like `10.20.0.0/16`, or a single IP. Checked when the profile is loaded |
 | `hosts` | yes | Hostnames to resolve with the VPN's DNS. Each one is added to `/etc/hosts` and routed through the VPN. Can be `[]` |
 | `domains` | no | Domains whose names are all looked up through the VPN's DNS while connected: `"company.com"` covers `jira.company.com` and anything else under it, including names added later. See [Split DNS](#split-dns) |
+| `domainsExclude` | no | Names under `domains` that keep the Mac's normal DNS (e.g. the VPN gateway). See [Split DNS](#split-dns) |
 | `protocol` | no | `openconnect` protocol: `gp` (GlobalProtect, default), `anyconnect`, `nc`, `pulse`, `fortinet`, `f5`, `array` |
 | `openconnectPath` | no | Default `<prefix>/bin/openconnect`, where `<prefix>` is the Homebrew prefix (`/opt/homebrew` on Apple Silicon, `/usr/local` on Intel) |
 | `vpnSlicePath` | no | Default `<prefix>/bin/vpn-slice` |
@@ -192,7 +193,8 @@ List each host **exactly**. `vpn-slice` looks up each name once, when you connec
 `hosts` takes exact names, resolved once when you connect. For a whole internal domain, list it in `domains` instead:
 
 ```json
-"domains": ["company.com", "corp.internal"]
+"domains": ["company.com", "corp.internal"],
+"domainsExclude": ["vpn.company.com"]
 ```
 
 While the profile is connected, every name under those domains (`jira.company.com`, `build.corp.internal`, and ones that didn't exist when you connected) is looked up through the DNS servers the gateway sends, on every lookup, so changed addresses are picked up too. Names outside them use your normal DNS. lapin does this with macOS's per-domain resolver files (`man 5 resolver`): it writes `/etc/resolver/company.com` when the tunnel comes up and removes it when it goes down. `vpn-slice` routes the VPN's DNS servers through the tunnel as before.
@@ -201,7 +203,7 @@ While the profile is connected, every name under those domains (`jira.company.co
 - **Check it:** `lapin status` lists each domain with ✓ and its DNS servers while connected; `dscacheutil -q host -a name jira.company.com` should resolve while connected and fail (or give the public address) after you disconnect.
 - **Other files are left alone.** lapin's files start with `# lapin <profile> <interface>`. If `/etc/resolver/company.com` already exists and isn't lapin's (another VPN client, or your own), lapin leaves it and warns; that domain then doesn't use this VPN's DNS.
 - **After a crash** (`kill -9`, power loss) the files stay behind, and lookups for those domains fail until they're gone. Run `lapin cleanup`; `lapin doctor` warns about them. Connecting the same profile again also replaces them.
-- **The gateway's own name** (`vpn.company.com` under `company.com`) is looked up through the VPN's DNS too while connected; lapin warns about it. The connection itself isn't affected (openconnect keeps the address it connected to), but list a narrower domain if the VPN's DNS doesn't know the gateway.
+- **The gateway's own name** (`vpn.company.com` under `company.com`) is looked up through the VPN's DNS too while connected; lapin warns about it. Put it in `domainsExclude` to keep the Mac's DNS for that name (lapin writes a more specific `/etc/resolver/vpn.company.com`). The connection itself isn't affected either way (openconnect keeps the address it connected to).
 - `hosts` still works, for single names outside your `domains`.
 
 ## Check the tunnel
@@ -246,7 +248,10 @@ For each connected profile (or only the one you name) it shows the tunnel interf
       "routes": [{ "route": "10.20.0.0/16", "interface": "utun4", "ok": true }],
       "hosts": [{ "address": "10.20.1.5", "names": ["jira.company.com"], "interface": "utun4", "ok": true }],
       "missingHosts": [],
-      "domains": [{ "domain": "company.com", "nameservers": ["10.20.0.2"], "ok": true, "problem": null }],
+      "domains": [
+        { "domain": "company.com", "nameservers": ["10.20.0.2"], "ok": true, "problem": null, "excluded": false },
+        { "domain": "vpn.company.com", "nameservers": ["1.1.1.1"], "ok": true, "problem": null, "excluded": true }
+      ],
       "verified": true
     }
   ]

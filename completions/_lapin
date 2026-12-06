@@ -52,7 +52,7 @@ if (( CURRENT >= 3 )); then
       if (( CURRENT == 3 )); then
         _wanted profiles expl 'profile' compadd -a profiles
       elif (( CURRENT == 4 )); then
-        compadd -- host username keychainService keychainAccount routes hosts domains protocol openconnectPath vpnSlicePath hipReport reconnect reconnectOnNetworkChange mfa openconnectArguments keepAlive.host keepAlive.intervalMinutes passwordCommand onConnect onDisconnect notifications certificate certificateKey
+        compadd -- host username keychainService keychainAccount routes hosts domains domainsExclude protocol openconnectPath vpnSlicePath hipReport reconnect reconnectOnNetworkChange mfa openconnectArguments keepAlive.host keepAlive.intervalMinutes passwordCommand onConnect onDisconnect notifications certificate certificateKey
       fi
       ;;
     connect|up|show|remove|down|logs|otp)

@@ -57,8 +57,8 @@ public func conflicts(with profile: Profile, named name: String) -> [String] {
             messages.append("domain \(domain) is also in connected profile '\(otherName)'; it keeps resolving through that VPN's DNS.")
         }
     }
-    for domain in profile.resolvedDomains where resolverFileState(for: domain) == .foreign {
-        messages.append("\(resolverDirectory)/\(domain) wasn't written by lapin and stays as it is, so \(domain) won't use this VPN's DNS.")
+    for domain in profile.resolvedDomains + profile.resolvedDomainsExclude where resolverFileState(for: domain) == .foreign {
+        messages.append("\(resolverDirectory)/\(domain) wasn't written by lapin and stays as it is.")
     }
     return messages
 }
@@ -70,7 +70,11 @@ public func conflicts(with profile: Profile, named name: String) -> [String] {
 public func openconnectArguments(for profile: Profile, named name: String, hipReport: String?, user: String, lapinPath: String) -> [String] {
     var command = [profile.resolvedVpnSlicePath] + profile.routes + profile.hosts
     if !profile.resolvedDomains.isEmpty {
-        command = [lapinPath, "__vpnc-script", name] + profile.resolvedDomains + ["--"] + command
+        var script = [lapinPath, "__vpnc-script", name] + profile.resolvedDomains
+        if !profile.resolvedDomainsExclude.isEmpty {
+            script += ["--exclude"] + profile.resolvedDomainsExclude
+        }
+        command = script + ["--"] + command
     }
     let script = command.map(shellQuote).joined(separator: " ")
 

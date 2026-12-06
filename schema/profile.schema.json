@@ -57,6 +57,16 @@
         "examples": ["company.com", "corp.internal"]
       }
     },
+    "domainsExclude": {
+      "description": "Names under domains that keep using the Mac's normal DNS. lapin writes a more specific /etc/resolver/<name> file so macOS prefers it over the parent domain. Typical use: the VPN gateway itself (vpn.company.com under company.com).",
+      "type": "array",
+      "uniqueItems": true,
+      "items": {
+        "type": "string",
+        "pattern": "^[A-Za-z0-9_]([A-Za-z0-9_-]*[A-Za-z0-9_])?(\\.[A-Za-z0-9_]([A-Za-z0-9_-]*[A-Za-z0-9_])?)*\\.?$",
+        "examples": ["vpn.company.com"]
+      }
+    },
     "protocol": {
       "description": "openconnect protocol.",
       "type": "string",

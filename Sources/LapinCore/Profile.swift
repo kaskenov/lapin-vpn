@@ -13,6 +13,8 @@ public struct Profile: Decodable {
     public let hosts: [String]
     /// Domains looked up through the VPN's DNS servers while connected (`/etc/resolver`).
     public let domains: [String]?
+    /// Names under `domains` that keep using the Mac's normal DNS (more specific `/etc/resolver` files).
+    public let domainsExclude: [String]?
 
     // Optional overrides; defaults are applied when omitted.
     public let `protocol`: String?
@@ -55,7 +57,7 @@ public struct Profile: Decodable {
         case host, username, keychainAccount, keychainService, routes, hosts
         case `protocol`, openconnectPath, vpnSlicePath, hipReport, reconnect, openconnectArguments, keepAlive
         case certificate, certificateKey, passwordCommand, notifications, onConnect, onDisconnect
-        case reconnectOnNetworkChange, mfa, domains
+        case reconnectOnNetworkChange, mfa, domains, domainsExclude
     }
 
     public var resolvedProtocol: String { `protocol` ?? "gp" }
@@ -67,6 +69,7 @@ public struct Profile: Decodable {
     public var promptsForCode: Bool { mfa == "prompt" }
     /// `domains` in lowercase without trailing dots; invalid entries are rejected when loading.
     public var resolvedDomains: [String] { (domains ?? []).compactMap(normalizedDomain) }
+    public var resolvedDomainsExclude: [String] { (domainsExclude ?? []).compactMap(normalizedDomain) }
 
     /// A host that only answers through the tunnel, to check it after wake or a network change:
     /// `keepAlive.host`, else the first entry of `hosts`. Route addresses aren't used: a subnet's
@@ -160,6 +163,20 @@ public func validateProfile(_ data: Data, file url: URL) throws -> (profile: Pro
     if Set(profile.resolvedDomains).count != profile.resolvedDomains.count {
         throw LapinError("Invalid config \(url.path): domains lists the same domain twice.")
     }
+    if let domain = profile.domainsExclude?.first(where: { normalizedDomain($0) == nil }) {
+        throw LapinError("Invalid config \(url.path): domainsExclude entry '\(domain)' is not a domain name like vpn.company.com.")
+    }
+    if Set(profile.resolvedDomainsExclude).count != profile.resolvedDomainsExclude.count {
+        throw LapinError("Invalid config \(url.path): domainsExclude lists the same name twice.")
+    }
+    if !profile.resolvedDomainsExclude.isEmpty, profile.resolvedDomains.isEmpty {
+        throw LapinError("Invalid config \(url.path): domainsExclude needs domains.")
+    }
+    for name in profile.resolvedDomainsExclude {
+        guard domain(containing: name, in: profile.resolvedDomains) != nil else {
+            throw LapinError("Invalid config \(url.path): domainsExclude entry '\(name)' is not under any of domains.")
+        }
+    }
     if let keepAlive = profile.keepAlive {
         if let interval = keepAlive.intervalMinutes, interval < 1 {
             throw LapinError("Invalid config \(url.path): keepAlive.intervalMinutes must be at least 1.")
@@ -183,8 +200,9 @@ public func validateProfile(_ data: Data, file url: URL) throws -> (profile: Pro
         }
     }
     var warnings = unknownProfileKeys(in: data).map { "unknown key '\($0)' in \(url.lastPathComponent)" }
-    if let domain = domain(containing: profile.host, in: profile.resolvedDomains) {
-        warnings.append("the gateway \(profile.host) is under domain \(domain), so while connected it's looked up through the VPN's DNS too")
+    if let matched = domain(containing: profile.host, in: profile.resolvedDomains),
+       domain(containing: profile.host, in: profile.resolvedDomainsExclude) == nil {
+        warnings.append("the gateway \(profile.host) is under domain \(matched), so while connected it's looked up through the VPN's DNS too; add it to domainsExclude to keep the Mac's DNS")
     }
     return (profile, warnings)
 }

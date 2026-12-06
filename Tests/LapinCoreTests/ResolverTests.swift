@@ -55,6 +55,31 @@ struct DomainValidationTests {
             #expect(domains == ["corp.com"])
         }
     }
+
+    @Test func rejectsExcludeOutsideDomains() throws {
+        try withSavedProfile(#""domainsExclude": ["vpn.corp.com"]"#) { name in
+            #expect(throws: LapinError.self) { try loadProfile(named: name) }
+        }
+        try withSavedProfile(#""domains": ["corp.com"], "domainsExclude": ["other.com"]"#) { name in
+            #expect(throws: LapinError.self) { try loadProfile(named: name) }
+        }
+        try withSavedProfile(#""domains": ["corp.com"], "domainsExclude": ["vpn.corp.com"]"#) { name in
+            let profile = try loadProfile(named: name)
+            #expect(profile.resolvedDomainsExclude == ["vpn.corp.com"])
+        }
+    }
+
+    @Test func gatewayWarningSkippedWhenExcluded() throws {
+        try withSavedProfile(#""domains": ["example.com"]"#) { name in
+            let warnings = try loadProfileWithWarnings(named: name).warnings
+            #expect(warnings.contains { $0.contains("vpn.example.com") && $0.contains("domainsExclude") })
+        }
+        try withSavedProfile(#""domains": ["example.com"], "domainsExclude": ["vpn.example.com"]"#) { name in
+            let warnings = try loadProfileWithWarnings(named: name).warnings
+            #expect(!warnings.contains { $0.contains("vpn.example.com") && $0.contains("DNS") })
+        }
+    }
+
 }
 
 struct ResolverFileTests {
@@ -76,7 +101,7 @@ struct ResolverFileTests {
             try write("nameserver 1.1.1.1\n", as: "other.com", in: directory)
             let messages = writeResolverFiles(
                 domains: ["corp.com", "other.com"], profile: "work", interface: "utun5", nameservers: ["10.0.0.2"],
-                in: directory, isConnected: { _ in false }
+                systemNameservers: [], in: directory, isConnected: { _ in false }
             )
             #expect(messages.count == 2)
             #expect(messages.contains { $0.contains("other.com") && $0.contains("isn't lapin's") })
@@ -96,7 +121,7 @@ struct ResolverFileTests {
             try write(resolverFileContents(profile: "old", interface: "utun2", nameservers: ["172.16.0.1"]), as: "stale.com", in: directory)
             _ = writeResolverFiles(
                 domains: ["shared.com", "stale.com"], profile: "work", interface: "utun5", nameservers: ["10.0.0.2"],
-                in: directory, isConnected: { $0 == "home" }
+                systemNameservers: [], in: directory, isConnected: { $0 == "home" }
             )
             guard case .lapin(let shared) = resolverFileState(for: "shared.com", in: directory),
                   case .lapin(let stale) = resolverFileState(for: "stale.com", in: directory) else {
@@ -110,7 +135,7 @@ struct ResolverFileTests {
 
     @Test func noDnsServersWritesNothing() throws {
         try withResolverDirectory { directory in
-            let messages = writeResolverFiles(domains: ["corp.com"], profile: "work", interface: "utun5", nameservers: [], in: directory, isConnected: { _ in false })
+            let messages = writeResolverFiles(domains: ["corp.com"], profile: "work", interface: "utun5", nameservers: [], systemNameservers: [], in: directory, isConnected: { _ in false })
             #expect(messages.count == 1)
             #expect(resolverFileState(for: "corp.com", in: directory) == .missing)
         }
@@ -135,6 +160,43 @@ struct ResolverFileTests {
             #expect(try removeStaleResolverFiles(stale, in: directory, asRoot: false) == ["corp.com"])
             #expect(resolverFileState(for: "dev.corp.com", in: directory) != .missing)
         }
+    }
+}
+
+struct DomainsExcludeTests {
+    @Test func writesMoreSpecificSystemResolver() throws {
+        try withResolverDirectory { directory in
+            let messages = writeResolverFiles(
+                domains: ["corp.com"], exclude: ["vpn.corp.com"], profile: "work", interface: "utun5",
+                nameservers: ["10.0.0.2"], systemNameservers: ["1.1.1.1"],
+                in: directory, isConnected: { _ in false }
+            )
+            #expect(messages.contains { $0.contains("vpn.corp.com") && $0.contains("Mac") })
+            #expect(contents(of: "corp.com", in: directory)?.contains("nameserver 10.0.0.2") == true)
+            let excluded = contents(of: "vpn.corp.com", in: directory)!
+            #expect(excluded.contains("nameserver 1.1.1.1"))
+            #expect(excluded.contains("Excluded from split DNS"))
+            #expect(removeResolverFiles(profile: "work", in: directory).sorted() == ["corp.com", "vpn.corp.com"])
+        }
+    }
+
+    @Test func skipsExcludesWithoutSystemDNS() throws {
+        try withResolverDirectory { directory in
+            let messages = writeResolverFiles(
+                domains: ["corp.com"], exclude: ["vpn.corp.com"], profile: "work", interface: "utun5",
+                nameservers: ["10.0.0.2"], systemNameservers: [],
+                in: directory, isConnected: { _ in false }
+            )
+            #expect(messages.contains { $0.contains("could not read the Mac") })
+            #expect(resolverFileState(for: "vpn.corp.com", in: directory) == .missing)
+        }
+    }
+
+    @Test func systemNameserversReadsResolvConf() throws {
+        let path = FileManager.default.temporaryDirectory.appendingPathComponent("lapin-resolv-\(UUID().uuidString.prefix(8)).conf").path
+        defer { try? FileManager.default.removeItem(atPath: path) }
+        try Data("nameserver 8.8.8.8\nnameserver 1.1.1.1\nsearch lan\n".utf8).write(to: URL(fileURLWithPath: path))
+        #expect(systemNameservers(resolvConf: path) == ["8.8.8.8", "1.1.1.1"])
     }
 }
 
@@ -184,7 +246,7 @@ struct DomainStatusTests {
 
     @Test func okWhenTheFileIsOursAndServersGoThroughTheTunnel() throws {
         let file = ResolverFile(domain: "corp.com", profile: "work", interface: "utun5", nameservers: ["10.120.10.2"])
-        #expect(try status(.lapin(file)) == DomainStatus(domain: "corp.com", nameservers: ["10.120.10.2"], problem: nil))
+        #expect(try status(.lapin(file)) == DomainStatus(domain: "corp.com", nameservers: ["10.120.10.2"], problem: nil, excluded: false))
     }
 
     @Test func reportsWhyNot() throws {
@@ -193,5 +255,21 @@ struct DomainStatusTests {
         #expect(try status(.lapin(ResolverFile(domain: "corp.com", profile: "home", interface: "utun5", nameservers: ["10.120.10.2"])))?.problem == .profile)
         #expect(try status(.lapin(ResolverFile(domain: "corp.com", profile: "work", interface: "utun3", nameservers: ["10.120.10.2"])))?.problem == .interface)
         #expect(try status(.lapin(ResolverFile(domain: "corp.com", profile: "work", interface: "utun5", nameservers: ["192.168.1.1"])))?.problem == .route)
+    }
+
+    @Test func excludedUsesSystemDNS() throws {
+        let profile = try decodeProfile(#""domains": ["corp.com"], "domainsExclude": ["vpn.corp.com"]"#)
+        let state = SessionState(pid: 7, startedAt: Date(), sessionStartedAt: Date(), interface: "utun5")
+        let status = profileStatus(
+            named: "work", profile: profile, state: state, routes: routes, hosts: [],
+            interfaceExists: { _ in true }, interfaceAddress: { _ in nil },
+            resolverFile: { domain in
+                domain == "vpn.corp.com"
+                    ? .lapin(ResolverFile(domain: domain, profile: "work", interface: "utun5", nameservers: ["1.1.1.1"]))
+                    : .lapin(ResolverFile(domain: domain, profile: "work", interface: "utun5", nameservers: ["10.120.10.2"]))
+            }
+        )
+        #expect(status.domains.map(\.excluded) == [false, true])
+        #expect(status.domains.map(\.ok) == [true, true])
     }
 }

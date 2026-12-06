@@ -46,6 +46,10 @@ Everything a front-end needs, and VPNs that don't occupy a terminal.
 
 - [#33](https://github.com/kaskenov/lapin-vpn/issues/33) Split DNS by domain with `/etc/resolver`
 
+## 0.9: Split DNS exclusions
+
+- [#40](https://github.com/kaskenov/lapin-vpn/issues/40) Exclude names from split DNS (`domainsExclude`)
+
 ## 1.0: GUI
 
 - [#37](https://github.com/kaskenov/lapin-vpn/issues/37) Privileged helper as the CLI's alternative to sudo

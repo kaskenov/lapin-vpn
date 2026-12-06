@@ -1,10 +1,11 @@
 import Foundation
 
 // Split DNS: while a profile with `domains` is connected, `/etc/resolver/<domain>` sends lookups
-// under that domain to the DNS servers the gateway pushed (see `man 5 resolver`). openconnect runs
-// `lapin __vpnc-script` as root before vpn-slice; it writes the files on connect and removes them
-// on disconnect. lapin's files start with `# lapin <profile> <interface>`; other files are never
-// touched.
+// under that domain to the DNS servers the gateway pushed (see `man 5 resolver`). Names in
+// `domainsExclude` get a more specific resolver file with the Mac's normal DNS, so macOS prefers
+// them over the parent domain. openconnect runs `lapin __vpnc-script` as root before vpn-slice;
+// it writes the files on connect and removes them on disconnect. lapin's files start with
+// `# lapin <profile> <interface>`; other files are never touched.
 
 public let resolverDirectory = "/etc/resolver"
 
@@ -51,15 +52,30 @@ public struct ResolverFile: Equatable {
     }
 }
 
-public func resolverFileContents(profile: String, interface: String, nameservers: [String]) -> String {
+public func resolverFileContents(profile: String, interface: String, nameservers: [String], excluded: Bool = false) -> String {
     var lines = [
         "\(resolverMarker)\(profile) \(interface)",
-        "# Written by lapin while '\(profile)' is connected; removed when it disconnects.",
+        excluded
+            ? "# Excluded from split DNS: uses the Mac's DNS, not the VPN's."
+            : "# Written by lapin while '\(profile)' is connected; removed when it disconnects.",
     ]
     lines += nameservers.map { "nameserver \($0)" }
     // Lower comes first; ahead of resolvers other VPN clients add for the same domain.
     lines.append("search_order 1")
     return lines.joined(separator: "\n") + "\n"
+}
+
+/// Nameserver addresses from `/etc/resolv.conf` (the Mac's default DNS, not per-domain VPN files).
+public func systemNameservers(resolvConf: String = "/etc/resolv.conf") -> [String] {
+    guard let text = try? String(contentsOfFile: resolvConf, encoding: .utf8) else { return [] }
+    var servers: [String] = []
+    for line in text.split(separator: "\n") {
+        let parts = line.split(whereSeparator: \.isWhitespace)
+        guard parts.count >= 2, parts[0] == "nameserver" else { continue }
+        let address = String(parts[1])
+        if Network(address) != nil { servers.append(address) }
+    }
+    return servers
 }
 
 /// The file's owner and nameservers if lapin wrote it; nil for anyone else's file.
@@ -101,11 +117,44 @@ public func lapinResolverFiles(in directory: String = resolverDirectory) -> [Res
 
 /// Writes the profile's resolver files. Files of other programs or other connected profiles stay;
 /// each one skipped is reported in the returned messages.
-public func writeResolverFiles(
-    domains: [String],
+private func writeOneResolverFile(
+    domain: String,
     profile: String,
     interface: String,
     nameservers: [String],
+    excluded: Bool,
+    in directory: String,
+    isConnected: (String) -> Bool
+) -> String {
+    let path = (directory as NSString).appendingPathComponent(domain)
+    switch resolverFileState(for: domain, in: directory) {
+    case .foreign:
+        return "\(path) isn't lapin's; left as it is, so \(domain) \(excluded ? "keeps its current DNS" : "doesn't use the VPN's DNS")"
+    case .lapin(let file) where file.profile != profile && isConnected(file.profile):
+        return "\(domain) already resolves through connected profile '\(file.profile)'; left as it is"
+    case .lapin, .missing:
+        break
+    }
+    let contents = resolverFileContents(profile: profile, interface: interface, nameservers: nameservers, excluded: excluded)
+    do {
+        try Data(contents.utf8).write(to: URL(fileURLWithPath: path), options: .atomic)
+        _ = chmod(path, 0o644)
+        if excluded {
+            return "\(domain) keeps the Mac's DNS (\(nameservers.joined(separator: ", ")))"
+        }
+        return "\(domain) resolves through \(nameservers.joined(separator: ", "))"
+    } catch {
+        return "could not write \(path): \(error.localizedDescription)"
+    }
+}
+
+public func writeResolverFiles(
+    domains: [String],
+    exclude: [String] = [],
+    profile: String,
+    interface: String,
+    nameservers: [String],
+    systemNameservers: [String],
     in directory: String = resolverDirectory,
     isConnected: (String) -> Bool = isConnected(named:)
 ) -> [String] {
@@ -118,26 +167,22 @@ public func writeResolverFiles(
     } catch {
         return ["could not create \(directory): \(error.localizedDescription)"]
     }
-    let contents = resolverFileContents(profile: profile, interface: interface, nameservers: nameservers)
     for domain in domains.compactMap(normalizedDomain) {
-        let path = (directory as NSString).appendingPathComponent(domain)
-        switch resolverFileState(for: domain, in: directory) {
-        case .foreign:
-            messages.append("\(path) isn't lapin's; left as it is, so \(domain) doesn't use the VPN's DNS")
-            continue
-        case .lapin(let file) where file.profile != profile && isConnected(file.profile):
-            messages.append("\(domain) already resolves through connected profile '\(file.profile)'; left as it is")
-            continue
-        case .lapin, .missing:
-            break
-        }
-        do {
-            try Data(contents.utf8).write(to: URL(fileURLWithPath: path), options: .atomic)
-            _ = chmod(path, 0o644)
-            messages.append("\(domain) resolves through \(nameservers.joined(separator: ", "))")
-        } catch {
-            messages.append("could not write \(path): \(error.localizedDescription)")
-        }
+        messages.append(writeOneResolverFile(
+            domain: domain, profile: profile, interface: interface, nameservers: nameservers, excluded: false,
+            in: directory, isConnected: isConnected
+        ))
+    }
+    let excludes = exclude.compactMap(normalizedDomain)
+    if !excludes.isEmpty, systemNameservers.isEmpty {
+        messages.append("could not read the Mac's DNS servers; \(excludes.joined(separator: ", ")) still use the VPN's DNS")
+        return messages
+    }
+    for domain in excludes {
+        messages.append(writeOneResolverFile(
+            domain: domain, profile: profile, interface: interface, nameservers: systemNameservers, excluded: true,
+            in: directory, isConnected: isConnected
+        ))
     }
     return messages
 }
@@ -187,8 +232,10 @@ public func removeStaleResolverFiles(_ files: [ResolverFile], in directory: Stri
 public func handleVpncScript(
     profile: String,
     domains: [String],
+    exclude: [String] = [],
     environment: [String: String],
     directory: String = resolverDirectory,
+    systemNameservers: [String] = systemNameservers(),
     isConnected: (String) -> Bool
 ) -> [String] {
     switch environment["reason"] {
@@ -197,7 +244,8 @@ public func handleVpncScript(
             .flatMap { (environment[$0] ?? "").split(separator: " ").map(String.init) }
         let interface = environment["TUNDEV"] ?? "unknown"
         return writeResolverFiles(
-            domains: domains, profile: profile, interface: interface, nameservers: nameservers,
+            domains: domains, exclude: exclude, profile: profile, interface: interface,
+            nameservers: nameservers, systemNameservers: systemNameservers,
             in: directory, isConnected: isConnected
         )
     case "disconnect":

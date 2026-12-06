@@ -114,13 +114,16 @@ private func printStatus(_ status: ProfileStatus) {
 
     lines = status.domains.map { domain in
         let servers = domain.nameservers.joined(separator: ", ")
-        switch domain.problem {
-        case nil: return "✓ \(domain.domain)  \(servers)"
-        case .foreign: return "✗ \(domain.domain)  /etc/resolver/\(domain.domain) belongs to another program"
-        case .profile: return "✗ \(domain.domain)  resolves through another connected profile"
-        case .interface: return "✗ \(domain.domain)  resolver file is for another tunnel"
-        case .route: return "✗ \(domain.domain)  \(servers) not routed through the tunnel"
-        case .missing: return "✗ \(domain.domain)  no resolver file (the gateway may have sent no DNS servers)"
+        switch (domain.problem, domain.excluded) {
+        case (nil, true): return "✓ \(domain.domain)  excluded · \(servers)"
+        case (nil, false): return "✓ \(domain.domain)  \(servers)"
+        case (.foreign, _): return "✗ \(domain.domain)  /etc/resolver/\(domain.domain) belongs to another program"
+        case (.profile, _): return "✗ \(domain.domain)  resolves through another connected profile"
+        case (.interface, _): return "✗ \(domain.domain)  resolver file is for another tunnel"
+        case (.route, true): return "✗ \(domain.domain)  excluded but still uses the VPN's DNS (\(servers))"
+        case (.route, false): return "✗ \(domain.domain)  \(servers) not routed through the tunnel"
+        case (.missing, true): return "✗ \(domain.domain)  excluded but has no resolver file"
+        case (.missing, false): return "✗ \(domain.domain)  no resolver file (the gateway may have sent no DNS servers)"
         }
     }
     printSection("domains", lines, label: label)

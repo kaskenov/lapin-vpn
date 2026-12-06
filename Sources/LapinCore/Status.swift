@@ -58,18 +58,20 @@ public struct DomainStatus: Encodable, Equatable {
     public let domain: String
     /// The DNS servers in lapin's resolver file for the domain; empty without one.
     public let nameservers: [String]
-    /// Why it doesn't resolve through the tunnel; nil when it does.
+    /// Why the resolver file isn't right; nil when it is.
     public let problem: DomainProblem?
-    /// The resolver file is this profile's, for the current tunnel, and its servers go through it.
+    /// A `domainsExclude` name: should use the Mac's DNS, not the VPN's.
+    public let excluded: Bool
     public var ok: Bool { problem == nil }
 
-    public init(domain: String, nameservers: [String], problem: DomainProblem?) {
+    public init(domain: String, nameservers: [String], problem: DomainProblem?, excluded: Bool = false) {
         self.domain = domain
         self.nameservers = nameservers
         self.problem = problem
+        self.excluded = excluded
     }
 
-    private enum CodingKeys: String, CodingKey { case domain, nameservers, ok, problem }
+    private enum CodingKeys: String, CodingKey { case domain, nameservers, ok, problem, excluded }
 
     public func encode(to encoder: Encoder) throws {
         var container = encoder.container(keyedBy: CodingKeys.self)
@@ -77,6 +79,7 @@ public struct DomainStatus: Encodable, Equatable {
         try container.encode(nameservers, forKey: .nameservers)
         try container.encode(ok, forKey: .ok)
         try container.encode(problem, forKey: .problem)
+        try container.encode(excluded, forKey: .excluded)
     }
 }
 
@@ -171,22 +174,32 @@ public func profileStatus(
         let routed = Network(written).flatMap { route(for: $0, in: routes) }?.interface
         return RouteStatus(route: written, interface: routed, ok: interface != nil && routed == interface)
     }
-    status.domains = profile.resolvedDomains.map { domain in
+    func domainStatus(_ domain: String, excluded: Bool) -> DomainStatus {
         guard case .lapin(let file) = resolverFile(domain) else {
-            return DomainStatus(domain: domain, nameservers: [], problem: resolverFile(domain) == .foreign ? .foreign : .missing)
+            return DomainStatus(
+                domain: domain, nameservers: [],
+                problem: resolverFile(domain) == .foreign ? .foreign : .missing, excluded: excluded
+            )
         }
         let problem: DomainProblem?
         if file.profile != name {
             problem = .profile
         } else if file.interface != interface {
             problem = .interface
+        } else if excluded {
+            // Excluded names must not use the VPN's DNS servers.
+            problem = file.nameservers.contains(where: {
+                Network($0).flatMap { route(for: $0, in: routes) }?.interface == interface
+            }) ? .route : nil
         } else if !file.nameservers.allSatisfy({ Network($0).flatMap { route(for: $0, in: routes) }?.interface == interface }) {
             problem = .route
         } else {
             problem = nil
         }
-        return DomainStatus(domain: domain, nameservers: file.nameservers, problem: problem)
+        return DomainStatus(domain: domain, nameservers: file.nameservers, problem: problem, excluded: excluded)
     }
+    status.domains = profile.resolvedDomains.map { domainStatus($0, excluded: false) }
+        + profile.resolvedDomainsExclude.map { domainStatus($0, excluded: true) }
     guard let interface else {
         status.missingHosts = profile.hosts
         return status

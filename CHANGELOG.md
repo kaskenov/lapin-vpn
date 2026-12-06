@@ -7,6 +7,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+
+- `domainsExclude`: names under `domains` that keep the Mac's normal DNS. lapin writes a more specific `/etc/resolver/<name>` file so the VPN gateway (or any other name) can stay off the VPN's DNS while the rest of the domain uses it. The gateway-under-domain warning suggests this when it applies.
+
+
 ## [0.8.0] - 2026-12-06
 
 ### Added

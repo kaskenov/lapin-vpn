@@ -86,7 +86,7 @@ public func doctorProfileReport(named name: String) -> DoctorProfileReport {
            mode & 0o077 != 0 {
             note(.warn("private key \(keyFile) is readable by other users; run 'chmod 600 \(keyFile)'"))
         }
-        for domain in profile.resolvedDomains where resolverFileState(for: domain) == .foreign {
+        for domain in profile.resolvedDomains + profile.resolvedDomainsExclude where resolverFileState(for: domain) == .foreign {
             note(.warn("\(resolverDirectory)/\(domain) belongs to another program; lapin leaves it, so \(domain) won't use the VPN's DNS"))
         }
         // passwordCommand isn't run here: it may prompt, unlock a vault, or be slow.

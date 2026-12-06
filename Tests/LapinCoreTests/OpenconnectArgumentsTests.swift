@@ -64,6 +64,13 @@ struct OpenconnectArgumentsTests {
         let script = arguments[arguments.firstIndex(of: "-s")! + 1]
         #expect(script == "'/bin/lapin' '__vpnc-script' 'work' 'corp.example.com' '--' \(shellQuote(defaultVpnSlicePath)) '10.0.0.0/8'")
     }
+
+    @Test func domainsExcludeArePassedToTheScript() throws {
+        let profile = try decodeProfile(#""domains": ["corp.com"], "domainsExclude": ["vpn.corp.com"]"#)
+        let arguments = openconnectArguments(for: profile, named: "work", hipReport: nil, user: "me", lapinPath: "/bin/lapin")
+        let script = arguments[arguments.firstIndex(of: "-s")! + 1]
+        #expect(script == "'/bin/lapin' '__vpnc-script' 'work' 'corp.com' '--exclude' 'vpn.corp.com' '--' \(shellQuote(defaultVpnSlicePath)) '10.0.0.0/8'")
+    }
 }
 
 struct CertificateValidationTests {

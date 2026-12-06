@@ -13,7 +13,7 @@ public func valueKind(of key: Profile.CodingKeys) -> ProfileValueKind? {
         return .string
     case .reconnect, .notifications, .reconnectOnNetworkChange:
         return .bool
-    case .routes, .hosts, .domains, .openconnectArguments:
+    case .routes, .hosts, .domains, .domainsExclude, .openconnectArguments:
         return .strings
     case .keepAlive:
         return nil
