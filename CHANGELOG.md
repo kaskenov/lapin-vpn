@@ -7,6 +7,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.9.0] - 2026-12-06
+
 ### Changed
 
 - Profile key `host` is now `gateway` (the VPN server). `hosts` is unchanged. Existing profiles need the key renamed.
