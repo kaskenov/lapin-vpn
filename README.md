@@ -201,6 +201,7 @@ While the profile is connected, every name under those domains (`jira.company.co
 - **Check it:** `lapin status` lists each domain with ✓ and its DNS servers while connected; `dscacheutil -q host -a name jira.company.com` should resolve while connected and fail (or give the public address) after you disconnect.
 - **Other files are left alone.** lapin's files start with `# lapin <profile> <interface>`. If `/etc/resolver/company.com` already exists and isn't lapin's (another VPN client, or your own), lapin leaves it and warns; that domain then doesn't use this VPN's DNS.
 - **After a crash** (`kill -9`, power loss) the files stay behind, and lookups for those domains fail until they're gone. Run `lapin cleanup`; `lapin doctor` warns about them. Connecting the same profile again also replaces them.
+- **The gateway's own name** (`vpn.company.com` under `company.com`) is looked up through the VPN's DNS too while connected; lapin warns about it. The connection itself isn't affected (openconnect keeps the address it connected to), but list a narrower domain if the VPN's DNS doesn't know the gateway.
 - `hosts` still works, for single names outside your `domains`.
 
 ## Check the tunnel

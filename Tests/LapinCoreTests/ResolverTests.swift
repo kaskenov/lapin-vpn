@@ -32,6 +32,13 @@ struct DomainValidationTests {
         }
     }
 
+    @Test func findsTheDomainAHostIsUnder() {
+        #expect(domain(containing: "VPN.Corp.com", in: ["corp.com"]) == "corp.com")
+        #expect(domain(containing: "corp.com", in: ["corp.com"]) == "corp.com")
+        #expect(domain(containing: "notcorp.com", in: ["corp.com"]) == nil)
+        #expect(domain(containing: "10.0.0.1", in: ["0.0.1"]) == nil)
+    }
+
     @Test func sharedDomainsIgnoreCase() {
         #expect(sharedDomains(["Corp.com", "a.com"], ["corp.com.", "b.com"]) == ["corp.com"])
     }

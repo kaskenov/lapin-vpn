@@ -182,7 +182,10 @@ public func validateProfile(_ data: Data, file url: URL) throws -> (profile: Pro
             throw LapinError("Invalid config \(url.path): \(key) '\(path)' is not a readable file.")
         }
     }
-    let warnings = unknownProfileKeys(in: data).map { "unknown key '\($0)' in \(url.lastPathComponent)" }
+    var warnings = unknownProfileKeys(in: data).map { "unknown key '\($0)' in \(url.lastPathComponent)" }
+    if let domain = domain(containing: profile.host, in: profile.resolvedDomains) {
+        warnings.append("the gateway \(profile.host) is under domain \(domain), so while connected it's looked up through the VPN's DNS too")
+    }
     return (profile, warnings)
 }
 

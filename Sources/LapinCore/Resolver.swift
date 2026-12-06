@@ -25,6 +25,12 @@ public func normalizedDomain(_ domain: String) -> String? {
     return name
 }
 
+/// The entry of `domains` that `host` is, or is under; nil for an IP address or no match.
+public func domain(containing host: String, in domains: [String]) -> String? {
+    guard Network(host) == nil, let name = normalizedDomain(host) else { return nil }
+    return domains.first { name == $0 || name.hasSuffix("." + $0) }
+}
+
 /// The domain names themselves when two lists share a domain, ignoring case.
 public func sharedDomains(_ first: [String], _ second: [String]) -> [String] {
     Set(first.compactMap(normalizedDomain)).intersection(second.compactMap(normalizedDomain)).sorted()

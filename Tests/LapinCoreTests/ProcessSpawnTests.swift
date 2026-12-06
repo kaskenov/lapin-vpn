@@ -24,8 +24,9 @@ private func readAll(_ descriptor: Int32) -> String {
 }
 
 @Test func passedDescriptorsDontOverwriteEachOther() throws {
-    // The second pipe's write end sits at the descriptor the first one is mapped to.
-    let target = (20..<60).first { fcntl($0, F_GETFD) == -1 }!
+    // The second pipe's write end sits at the descriptor the first one is mapped to. Tests run in
+    // parallel and get the lowest free descriptors, so these are far above what they use.
+    let target = (500..<600).first { fcntl($0, F_GETFD) == -1 && fcntl($0 + 1, F_GETFD) == -1 }!
     let first = try makePipe(), second = try makePipe()
     guard dup2(second.write, target) == target else { throw LapinError("dup2 failed") }
     close(second.write)
