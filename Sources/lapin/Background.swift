@@ -6,7 +6,7 @@ import LapinCore
 // - the foreground lapin reads the password, runs sudo (which may ask for the Mac password), and
 //   shows the output until the tunnel is up, then exits;
 // - the detached lapin (`__daemon`, the user's own, in a new session without a terminal) runs the
-//   connection, reconnects, hooks, and notifications, writing its output to the log;
+//   connection, reconnects, and hooks, writing its output to the log;
 // - the root helper (`__helper`, started by sudo, detaching itself as `__helper-run`) starts and
 //   stops openconnect when the detached lapin asks. See Supervisor.swift.
 //

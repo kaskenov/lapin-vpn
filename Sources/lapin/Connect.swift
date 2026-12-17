@@ -120,7 +120,7 @@ final class TunnelCheck {
     }
 }
 
-/// Reacts to the connection's life cycle: notifications, hooks, and the events file read by
+/// Reacts to the connection's life cycle: hooks and the events file read by
 /// `lapin status --watch`. Called from the reconnect loop and, for `tunnelUp`, from the
 /// interface-detection timer.
 final class SessionEvents {
@@ -161,16 +161,15 @@ final class SessionEvents {
     }
 
     func tunnelUp(interface: String) {
-        let (wasRecovering, isFirst) = lock.withLock { () -> (Bool, Bool) in
+        let isFirst = lock.withLock { () -> Bool in
             defer {
                 recovering = false
                 hasBeenUp = true
                 sessionInterface = interface
             }
-            return (recovering, !hasBeenUp)
+            return !hasBeenUp
         }
         record(.connected, interface: interface)
-        if wasRecovering { notify("Reconnected.") }
         if let command = profile.onConnect {
             let event: HookEvent = isFirst ? .connect : .reconnect
             hooks.async { self.run("onConnect", command, interface: interface, event: event) }
@@ -188,26 +187,18 @@ final class SessionEvents {
         hooks.sync { run("onDisconnect", command, interface: interface, event: .disconnect) }
     }
 
-    func connectionLost(waitsForEnter: Bool = false) {
+    func connectionLost() {
         lock.withLock { recovering = true }
         record(.lost)
-        notify(waitsForEnter ? "Connection lost. Press Enter in the terminal to log in again." : "Connection lost. Reconnecting…")
     }
 
     /// openconnect waits for a one-time code that has to come from `lapin otp`.
     func needsCode() {
         record(.needsInput, input: "otp")
-        notify("One-time code needed: run 'lapin otp \(name)'.")
     }
 
-    func gaveUp(after attempts: Int) {
+    func gaveUp(after _: Int) {
         record(.gaveUp)
-        notify("Gave up reconnecting after \(attempts) failed tries.")
-    }
-
-    private func notify(_ message: String) {
-        guard profile.resolvedNotifications else { return }
-        postNotification(title: "lapin: \(name)", message: message)
     }
 
     private func run(_ key: String, _ command: String, interface: String, event: HookEvent) {
@@ -245,13 +236,13 @@ struct CodeInput {
             },
             beforeRetry: { reason, state, events, lost in
                 fputs("lapin: \(reason) Press Enter to log in again with a new one-time code, Ctrl+C to stop.\n", stderr)
-                if lost { events.connectionLost(waitsForEnter: true) }
+                if lost { events.connectionLost() }
                 return waitForEnter(state)
             }
         )
     }
 
-    /// Waits for `lapin otp <profile>`, with a needs_input event and a notification. `onWaiting` is
+    /// Waits for `lapin otp <profile>`, with a needs_input event. `onWaiting` is
     /// called with the question for a terminal that can ask on the user's behalf.
     static func socket(named name: String, events: SessionEvents, onWaiting: @escaping (String) -> Void) -> CodeInput {
         CodeInput(
@@ -565,7 +556,7 @@ func runConnection(
 
         let delay = min(5 << min(failedAttempts, 4), 60)
         fputs("lapin: connection lost (openconnect exited with \(status)); reconnecting in \(delay)s. Ctrl+C to stop.\n", stderr)
-        // One notification per drop, not one per failed retry.
+        // One lost event per drop, not one per failed retry.
         if lasted { events.connectionLost() }
         guard state.waitBeforeReconnect(seconds: delay) else { return (status, hasConnected) }
     }

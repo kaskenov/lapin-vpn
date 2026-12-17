@@ -12,7 +12,7 @@ public struct ResolvedProfile: Encodable {
         case gateway, username, keychainService, keychainAccount, routes, hosts, domains
         case splitMode, systemDnsForGateway, excludeRoutes, excludeHosts, excludeDomains
         case `protocol`, openconnectPath, vpnSlicePath, hipReport, reconnect, openconnectArguments, keepAlive
-        case certificate, certificateKey, passwordCommand, notifications, onConnect, onDisconnect
+        case certificate, certificateKey, passwordCommand, onConnect, onDisconnect
         case reconnectOnNetworkChange, mfa
     }
 
@@ -44,7 +44,6 @@ public struct ResolvedProfile: Encodable {
         try container.encode(profile.mfa, forKey: .mfa)
         try container.encode(profile.openconnectArguments ?? [], forKey: .openconnectArguments)
         try container.encode(profile.passwordCommand, forKey: .passwordCommand)
-        try container.encode(profile.resolvedNotifications, forKey: .notifications)
         try container.encode(profile.onConnect, forKey: .onConnect)
         try container.encode(profile.onDisconnect, forKey: .onDisconnect)
         try container.encode(profile.resolvedCertificate, forKey: .certificate)

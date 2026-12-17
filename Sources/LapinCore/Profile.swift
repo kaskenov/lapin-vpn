@@ -45,8 +45,6 @@ public struct Profile: Decodable {
     /// Commands run as the user once the tunnel is up (again after each reconnect), and after it's down.
     public let onConnect: String?
     public let onDisconnect: String?
-    /// macOS notifications when the connection drops, recovers, or gives up.
-    public let notifications: Bool?
     /// Client certificate (PEM or PKCS#12), passed as `--certificate`.
     public let certificate: String?
     /// Private key for `certificate` when it's in a separate file, passed as `--sslkey`.
@@ -64,7 +62,7 @@ public struct Profile: Decodable {
     public enum CodingKeys: String, CodingKey, CaseIterable {
         case gateway, username, keychainAccount, keychainService, routes, hosts
         case `protocol`, openconnectPath, vpnSlicePath, hipReport, reconnect, openconnectArguments, keepAlive
-        case certificate, certificateKey, passwordCommand, notifications, onConnect, onDisconnect
+        case certificate, certificateKey, passwordCommand, onConnect, onDisconnect
         case reconnectOnNetworkChange, mfa, domains, splitMode, systemDnsForGateway
         case excludeRoutes, excludeHosts, excludeDomains
     }
@@ -78,7 +76,6 @@ public struct Profile: Decodable {
     public var resolvedOpenconnectPath: String { openconnectPath ?? defaultOpenconnectPath }
     public var resolvedVpnSlicePath: String { vpnSlicePath ?? defaultVpnSlicePath }
     public var resolvedReconnect: Bool { reconnect ?? true }
-    public var resolvedNotifications: Bool { notifications ?? true }
     public var resolvedReconnectOnNetworkChange: Bool { reconnectOnNetworkChange ?? true }
     public var promptsForCode: Bool { mfa == "prompt" }
     public var resolvedSplitMode: SplitMode { SplitMode(rawValue: splitMode ?? "include") ?? .include }

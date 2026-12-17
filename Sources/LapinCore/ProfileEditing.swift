@@ -11,7 +11,7 @@ public func valueKind(of key: Profile.CodingKeys) -> ProfileValueKind? {
     case .gateway, .username, .keychainAccount, .keychainService, .protocol, .openconnectPath, .vpnSlicePath,
          .hipReport, .passwordCommand, .onConnect, .onDisconnect, .certificate, .certificateKey, .mfa, .splitMode:
         return .string
-    case .reconnect, .notifications, .reconnectOnNetworkChange, .systemDnsForGateway:
+    case .reconnect, .reconnectOnNetworkChange, .systemDnsForGateway:
         return .bool
     case .routes, .hosts, .domains, .excludeRoutes, .excludeHosts, .excludeDomains, .openconnectArguments:
         return .strings

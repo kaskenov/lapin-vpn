@@ -19,7 +19,7 @@ struct SetProfileKeyTests {
     @Test func scalarKeysAreTyped() throws {
         #expect(try set("gateway", ["vpn2.example.com"])["gateway"] as? String == "vpn2.example.com")
         #expect(try set("reconnect", ["off"])["reconnect"] as? Bool == false)
-        #expect(try set("notifications", ["TRUE"])["notifications"] as? Bool == true)
+        #expect(try set("systemDnsForGateway", ["TRUE"])["systemDnsForGateway"] as? Bool == true)
         let keepAlive = try set("keepAlive.intervalMinutes", ["7"])["keepAlive"] as? [String: Any]
         #expect(keepAlive?["intervalMinutes"] as? Int == 7)
     }

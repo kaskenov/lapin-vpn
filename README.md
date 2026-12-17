@@ -155,8 +155,7 @@ Scripts and front-ends: `--json` on `list`, `show`, `status`, and `doctor` print
 | `reconnect` | no | Default `true`: when the connection drops and openconnect gives up (e.g. `Cookie was rejected by server`), log in again with the saved password. Retries with a growing delay (up to 60s) and stops after 10 failed tries in a row. A connection that fails within its first minute isn't retried |
 | `onConnect` | no | Command to run once the tunnel is up, and again after each reconnect, e.g. `"~/bin/work-up.sh"`. See [hooks](#hooks) |
 | `onDisconnect` | no | Command to run after the tunnel goes down, e.g. `"~/bin/work-down.sh"` |
-| `notifications` | no | Default `true`: a macOS notification when the connection drops and lapin starts reconnecting, when the reconnect succeeds, and when lapin gives up. Not on the first connect or on Ctrl+C. They come from Script Editor (`osascript`), so allow its notifications in System Settings ▸ Notifications if none appear |
-| `mfa` | no | `"prompt"`: when the server asks for a one-time code after the password, lapin asks for it on the terminal (hidden) and sends it to openconnect. The code is never stored. Reconnects wait for you to press Enter (with a notification), since each login needs a new code; in background mode they wait for `lapin otp <profile>` instead; the sleep/network-change check is off, because openconnect can resume its session without a code |
+| `mfa` | no | `"prompt"`: when the server asks for a one-time code after the password, lapin asks for it on the terminal (hidden) and sends it to openconnect. The code is never stored. Reconnects wait for you to press Enter, since each login needs a new code; in background mode they wait for `lapin otp <profile>` instead (a `needs_input` event is recorded); the sleep/network-change check is off, because openconnect can resume its session without a code |
 | `reconnectOnNetworkChange` | no | Default `true`: after wake from sleep or a change of network, lapin gives openconnect 15 seconds to resume the session, pinging `keepAlive.host` (or the first entry of `hosts`). If it doesn't answer, lapin logs in again right away instead of waiting for openconnect to give up. Needs `reconnect`. Profiles with only `routes` and no `keepAlive.host` are not checked, because a subnet address may not answer pings |
 | `openconnectArguments` | no | Extra `openconnect` options passed as-is, e.g. `["--reconnect-timeout=600"]` to keep resuming a dropped session for 10 minutes before logging in again |
 | `certificate` | no | Client certificate file (PEM or PKCS#12) for gateways that require one, passed to `openconnect` as `--certificate`. `~` is expanded. See [client certificates](#client-certificates) |
@@ -306,41 +305,20 @@ lapin logs work -f   # follow its output
 lapin down work      # disconnect (or: lapin down --all)
 ```
 
-`lapin up work -d` does everything `lapin work` does until the tunnel is up: it reads the password (or asks for it), sudo asks for your Mac password (or Touch ID), and you see the output. Then it returns, and the connection keeps running without a terminal: you can close it. Reconnects, keepAlive, recovery after sleep, hooks, and notifications work as in the foreground. `lapin status` and `lapin list` show it as connected in the background.
+`lapin up work -d` does everything `lapin work` does until the tunnel is up: it reads the password (or asks for it), sudo asks for your Mac password (or Touch ID), and you see the output. Then it returns, and the connection keeps running without a terminal: you can close it. Reconnects, keepAlive, recovery after sleep, and hooks work as in the foreground. `lapin status` and `lapin list` show it as connected in the background.
 
 Its output (lapin's and openconnect's) goes to `~/Library/Logs/lapin/<profile>.log`, one timestamped line at a time; past 1 MB the file moves to `<profile>.log.1`. `lapin down work` disconnects it the way Ctrl+C does (routes and `/etc/hosts` entries are removed) and waits until it's done. It works for foreground connections too.
 
 **How it gets root without a terminal.** sudo needs a terminal to ask for a password, and macOS sudo remembers your password per terminal, so a lapin running in the background can't call sudo again when it reconnects. Instead, the sudo that runs in the foreground starts a small root helper (lapin itself) that stays running. The helper can only start and stop the exact openconnect command you approved, and only when the background lapin asks over a socket in `~/.config/lapin/` that only you can use. It exits when the background lapin does, stopping openconnect first. Passwords, the keychain, and hooks never run as root.
 
-**One-time codes.** With `"mfa": "prompt"`, `lapin up work -d` asks for the first code on the terminal as usual. When a background connection needs a new code (each reconnect does), you get a notification; send the code from any terminal:
+**One-time codes.** With `"mfa": "prompt"`, `lapin up work -d` asks for the first code on the terminal as usual. When a background connection needs a new code (each reconnect does), lapin records a `needs_input` event; send the code from any terminal:
 
 ```sh
 lapin otp work           # asks for the code, hidden
 lapin otp work --stdin   # reads it from stdin, for scripts and menu-bar apps
 ```
 
-## Integrations
-
-### SwiftBar and xbar
-
-A menu bar plugin shows whether a VPN is up and lets you connect and disconnect from the menu. The icon shows connected, nothing connected, or something that needs a look (still connecting, waiting for a one-time code, or routes and hosts that don't go through the tunnel). The menu lists every profile with its interface and uptime, with Connect (`lapin up -d`, in Terminal so sudo can ask for your password), Disconnect, Enter one-time code, and Show log. It refreshes every 30 seconds.
-
-The plugin is in the release zip and in this repository at `integrations/swiftbar/lapin.30s.sh`. Copy it into the plugin folder:
-
-```sh
-plugin="$(brew --caskroom)/lapin-vpn/$(lapin --version | awk '{print $2}')/integrations/swiftbar/lapin.30s.sh"
-
-# SwiftBar (brew install --cask swiftbar): the folder picked on first launch
-# (if this fails, its menu has Open Plugin Folder)
-cp "$plugin" "$(defaults read com.ameba.SwiftBar PluginDirectory)/"
-
-# xbar (brew install --cask xbar)
-cp "$plugin" ~/Library/Application\ Support/xbar/plugins/
-```
-
-Then refresh the app's plugins. The plugin finds lapin in `PATH`, `/opt/homebrew/bin`, or `/usr/local/bin`; set `LAPIN_PATH` in the plugin's environment for another location. It reads only the documented JSON from `lapin list --json` and `lapin status --json` ([docs/cli-interface.md](docs/cli-interface.md)) and tells you to update when the format changes.
-
-Other front-ends can use the same interface: JSON output, exit codes, `lapin status --watch --json` events, and `lapin otp --stdin`.
+Front-ends (and the future `Lapin.app`) can use the same machine interface: JSON output, exit codes, `lapin status --watch --json` events, and `lapin otp --stdin` ([docs/cli-interface.md](docs/cli-interface.md)).
 
 ## Several VPNs at once
 

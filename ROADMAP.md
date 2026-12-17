@@ -7,7 +7,7 @@ Versions are targets, not dates. Issues can move between milestones.
 ## Direction
 
 - **The CLI is the product.** All connection logic (profiles, keychain, routes, reconnect, conflict checks) lives in `lapin`.
-- **The GUI is a front-end.** `Lapin.app` and the SwiftBar plugin show state and run `lapin` commands; they don't reimplement anything. Both live in this repository.
+- **The GUI is a front-end.** `Lapin.app` shows state and runs `lapin` commands; it doesn't reimplement anything. It lives in this repository.
 - **No shortcuts on security.** No `NOPASSWD` sudo rules, no stored TOTP secrets: a second factor on the same Mac as the password is not a second factor.
 
 ## 0.5: Foundations and quick wins
@@ -40,7 +40,6 @@ Everything a front-end needs, and VPNs that don't occupy a terminal.
 
 - [#39](https://github.com/kaskenov/lapin-vpn/issues/39) Machine-readable CLI interface: JSON, events, non-interactive mode, answering prompts
 - [#31](https://github.com/kaskenov/lapin-vpn/issues/31) Background mode: `lapin up -d`, `down`, `logs`
-- [#35](https://github.com/kaskenov/lapin-vpn/issues/35) SwiftBar/xbar plugin
 
 ## 0.8: Split DNS
 
