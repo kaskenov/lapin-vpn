@@ -7,6 +7,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.9.3] - 2026-12-17
+
 ### Removed
 
 - SwiftBar / xbar plugin (`integrations/swiftbar/`). Menu bar use will come from `Lapin.app`.
